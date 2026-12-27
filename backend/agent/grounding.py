@@ -1,0 +1,108 @@
+"""Bind an intent to governed metrics, link schema paths and render the model context."""
+
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+from backend.agent.intent import Clarify, Intent, parse_intent
+from backend.agent.planner import Context, required_tables
+from backend.models import Experience, Match
+from backend.semantic_layer.catalog import by_id, retrieve
+from backend.semantic_layer.schema import linked_tables, prompt_schema
+from backend.warehouse import TABLES
+
+Variant = Literal["direct", "schema", "full"]
+_TOKEN = re.compile(r"[a-zA-Z_]+|\d{1,3}|[^\s]")
+
+
+@dataclass(frozen=True)
+class Grounding:
+    intent: Intent | None
+    evidence: list[Match]
+    context: Context
+    prompt: str
+    tokens: int
+    full_tokens: int
+
+
+def estimate_tokens(value: str) -> int:
+    """Offline proxy; a Chinese character or symbol, 1–3 digits, or a Latin identifier."""
+    return len(_TOKEN.findall(value))
+
+
+def _rules(i: Intent | None, hits: list[Match]) -> list[Match]:
+    if i is None:
+        return [hit for hit in hits[:3] if hit.score > 0.04]
+    keys = [i.metric]
+    if i.attribution:
+        keys += ["attribution", "batch_attribution", "refund_rate"]
+    elif i.metric in {"repeat_rate", "valid_aov"}:
+        keys.append("valid_orders")
+    elif i.metric in {"refund_rate", "refund_amount", "net_gmv", "valid_gmv", "refund_ratio"}:
+        keys.append("refund_cohort")
+    elif i.metric in {"high_value", "retention"}:
+        keys.append("time_window")
+    elif i.metric in {"item_gmv", "units", "gross_profit"}:
+        keys.append("order_grain")
+    elif i.metric in {"campaign_roi", "campaign_spend"}:
+        keys.append("channel_scope")
+    if i.comparison and not i.attribution:
+        keys.append("yoy" if i.comparison == "同比" else "mom")
+    candidates = {match.id: match for match in hits}
+    # Explicit links in the business glossary use a zero rank if the expression
+    # has no lexical/vector overlap. Never invent a retrieval score.
+    return [
+        candidates[key]
+        if key in candidates
+        else Match(**by_id(key).model_dump(), score=0, bm25=0, cosine=0)
+        for key in dict.fromkeys(keys)
+    ]
+
+
+def _prompt(schema: list[str], metrics: list[Match], examples: list[Experience]) -> str:
+    parts = [
+        "SQLite • 数据截止 2025-12-31 • 默认 2025 全年 • 金额人民币，比例乘 100，保留两位。",
+        prompt_schema(schema),
+    ]
+    if metrics:
+        parts += ["订单口径按下单日、已支付且非测试账户统计。"] + [
+            f"{m.title} | {m.formula} | {m.pitfall}" for m in metrics
+        ]
+    # Keep only reviewed SQL, never user-authored notes, result rows, or raw prompts.
+    for item in examples[:1]:
+        if item.score >= 0.8 and len(item.sql) <= 1800:
+            parts.append("已审示例（仅参考结构，须重核时间和过滤）\n" + item.sql)
+    return "\n".join(parts)
+
+
+def ground(
+    question: str,
+    memories: list[Experience],
+    *,
+    variant: Variant = "full",
+    allow_unknown: bool = False,
+) -> Grounding:
+    hits = retrieve(question, k=12) if variant == "full" else []
+    try:
+        intent = parse_intent(question, hits)
+    except Clarify:
+        if not allow_unknown:
+            raise
+        intent = None
+    metrics = _rules(intent, hits) if variant == "full" else []
+    if intent:
+        names = required_tables(intent)
+    else:
+        names = [name for metric in metrics for name in metric.tables]
+    tables = list(TABLES) if not names or variant == "direct" else linked_tables(names)
+    context = Context(tuple(tables), frozenset(m.id for m in metrics), variant != "direct")
+    prompt = _prompt(tables, metrics, memories)
+    all_schema = _prompt(list(TABLES), [], [])
+    return Grounding(
+        intent,
+        metrics,
+        context,
+        prompt,
+        estimate_tokens(question + prompt),
+        estimate_tokens(question + all_schema),
+    )

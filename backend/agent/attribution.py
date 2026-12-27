@@ -1,0 +1,246 @@
+"""Reconcile two order cohorts, then isolate segment, refund reason and fulfilment batch.
+
+All amounts travel through integer cents. Refunds are booked against the purchase
+date, even when settlement was in a later month. Each statement independently
+applies the same scope and must pass through the standard read-only executor.
+"""
+
+from calendar import monthrange
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from backend.agent.intent import EXPLAINABLE, Clarify, Intent
+from backend.warehouse.generator import CHANNELS, END, REGIONS, START
+
+_DAY = timedelta(days=1)
+
+
+@dataclass(frozen=True)
+class _Period:
+    first: date
+    last: date
+
+    @property
+    def full_months(self) -> bool:
+        return (
+            self.first.day == 1 and self.last.day == monthrange(self.last.year, self.last.month)[1]
+        )
+
+    @property
+    def label(self) -> str:
+        start, stop = self.first, self.last
+        if start == stop:
+            return str(start)
+        if self.full_months and start.year == stop.year:
+            if start.month == stop.month:
+                return start.strftime("%Y-%m")
+            if start.month == 1 and stop.month == 12:
+                return f"{start.year} 年"
+            if (start.month - 1) % 3 == 0 and stop.month == start.month + 2:
+                return f"{start.year} Q{stop.month // 3}"
+            if (start.month, stop.month) in ((1, 6), (7, 12)):
+                return f"{start.year} 年" + ("上半年" if start.month == 1 else "下半年")
+        return f"{start} 至 {stop}"
+
+    def predicate(self) -> str:
+        return f"o.order_date BETWEEN '{self.first}' AND '{self.last}'"
+
+
+def _periods(intent: Intent) -> tuple[_Period, _Period]:
+    try:
+        start, stop = date.fromisoformat(intent.start), date.fromisoformat(intent.end)
+    except (ValueError, TypeError):
+        raise Clarify("归因需要有效的起止日期。") from None
+    if not START <= start <= stop <= END:
+        raise Clarify(f"当前区间不在数仓快照内，请选择 {START} 至 {END} 之间的日期。")
+    current = _Period(start, stop)
+    if intent.comparison == "同比":
+        if start.year <= START.year:
+            raise Clarify("同比需要完整的去年同期数据，请选择 2025 年内的区间。")
+        previous_start = start.replace(year=start.year - 1)
+        # The complete month of February includes leap day in a leap-year baseline.
+        last_day = monthrange(stop.year - 1, stop.month)[1] if current.full_months else stop.day
+        previous_end = date(stop.year - 1, stop.month, last_day)
+    elif current.full_months:
+        months = (stop.year - start.year) * 12 + stop.month - start.month + 1
+        year, month = divmod(start.year * 12 + start.month - 1 - months, 12)
+        previous_start, previous_end = date(year, month + 1, 1), start - _DAY
+    else:
+        # Non-calendar rolling windows use the same number of inclusive days.
+        previous_start, previous_end = start - (stop - start + _DAY), start - _DAY
+    if previous_start < START or previous_end >= start:
+        raise Clarify("缺少完整的对照期数据，请缩短查询区间或选择较晚的日期。")
+    return _Period(previous_start, previous_end), current
+
+
+def _scope(intent: Intent) -> str:
+    if intent.metric not in EXPLAINABLE or intent.comparison not in ("", "同比", "环比"):
+        raise Clarify("请选择支持归因的订单指标及同比或环比方式。")
+    if intent.category or intent.sku:
+        raise Clarify("归因支持按区域或渠道筛选，商品与批次请查看下钻结果。")
+    clauses = ["o.status = 'paid'", "u.is_test = 0"]
+    for column, value, allowed in (
+        ("region", intent.region, REGIONS),
+        ("channel", intent.channel, CHANNELS),
+    ):
+        if value not in ("", *allowed):
+            raise Clarify("请选择数仓内的区域和渠道。")
+        if value:
+            clauses.append(f"u.{column} = '{value}'")
+    return " AND ".join(clauses)
+
+
+def _cohort(previous: _Period, current: _Period, scope: str) -> str:
+    return f"""
+        SELECT CASE WHEN o.order_date >= '{current.first}' THEN 1 ELSE 0 END AS slot,
+               o.order_date, u.region, u.channel, o.delivery_days,
+               CAST(ROUND(o.paid_amount * 100) AS INTEGER) AS paid,
+               CAST(ROUND(COALESCE(r.amount, 0) * 100) AS INTEGER) AS returned
+        FROM orders o
+        JOIN users u ON u.user_id = o.user_id
+        LEFT JOIN refunds r ON r.order_id = o.order_id
+        WHERE {scope} AND ({previous.predicate()} OR {current.predicate()})
+    """
+
+
+# Shared projection keeps the monthly audit trail and period totals on one definition.
+_MEASURES = """
+               ROUND(COALESCE(SUM(c.paid), 0) / 100.0, 2) AS "实付GMV",
+               ROUND(COALESCE(SUM(c.returned), 0) / 100.0, 2) AS "退款金额",
+               ROUND(COALESCE(SUM(c.paid - c.returned), 0) / 100.0, 2) AS "净GMV",
+               COUNT(c.paid) AS "支付订单数",
+               ROUND(100.0 * AVG(c.returned > 0), 2) AS "退款率",
+               ROUND(100.0 * AVG(c.delivery_days > 7), 2) AS "履约延迟率"
+""".strip()
+
+
+def _summary(previous: _Period, current: _Period, cohort: str) -> str:
+    # Anchor on the unfiltered order calendar. A channel with no orders in one
+    # period still gets a zero count there; its rates remain NULL, never 0%.
+    return f"""
+        WITH periods AS (
+            SELECT DISTINCT CASE WHEN o.order_date >= '{current.first}' THEN 1 ELSE 0 END AS slot
+            FROM orders o WHERE {previous.predicate()} OR {current.predicate()}
+        ), cohort AS ({cohort})
+        SELECT CASE WHEN p.slot = 0 THEN '{previous.label}' ELSE '{current.label}' END AS "周期",
+               {_MEASURES},
+               ROUND(AVG(c.delivery_days), 2) AS "平均配送天数"
+        FROM periods p LEFT JOIN cohort c ON p.slot = c.slot
+        GROUP BY p.slot ORDER BY p.slot
+    """
+
+
+def _contribution(
+    intent: Intent, previous: _Period, current: _Period, cohort: str
+) -> tuple[str, str]:
+    if not intent.region:
+        title, segment = "区域", "region"
+    elif not intent.channel:
+        title, segment = "渠道", "channel"
+    else:
+        # Align prior months to their current counterpart *before* grouping.
+        # Otherwise a quarter-on-quarter breakdown produces six one-sided rows.
+        title = "月份"
+        if current.full_months or intent.comparison == "同比":
+            diff = (current.first.year - previous.first.year) * 12
+            months = diff + current.first.month - previous.first.month
+            shifted = f"DATE(order_date, 'start of month', '+{months} months')"
+        else:
+            days = (current.first - previous.first).days
+            shifted = f"DATE(order_date, '+{days} days')"
+        segment = f"SUBSTR(CASE WHEN slot = 0 THEN {shifted} ELSE order_date END, 1, 7)"
+    order = "1" if title == "月份" else "4, 1"
+    sql = f"""
+        WITH cohort AS ({cohort})
+        SELECT {segment} AS "{title}",
+               ROUND(SUM((1 - slot) * (paid - returned)) / 100.0, 2) AS "上期净GMV",
+               ROUND(SUM(slot * (paid - returned)) / 100.0, 2) AS "本期净GMV",
+               ROUND(SUM((2 * slot - 1) * (paid - returned)) / 100.0, 2) AS "净额变化",
+               ROUND(SUM((2 * slot - 1) * returned) / 100.0, 2) AS "新增退款额"
+        FROM cohort GROUP BY 1 ORDER BY {order}
+    """
+    return f"{title}贡献", sql.strip()
+
+
+def _reasons(scope: str) -> str:
+    return f"""
+        WITH by_reason AS (
+            SELECT r.reason, COUNT(*) AS orders_count,
+                   SUM(CAST(ROUND(r.amount * 100) AS INTEGER)) AS cents
+            FROM orders o
+            JOIN users u ON u.user_id = o.user_id
+            JOIN refunds r ON r.order_id = o.order_id
+            WHERE {scope} GROUP BY r.reason
+        )
+        SELECT reason AS "退款原因", orders_count AS "退款单数",
+               ROUND(cents / 100.0, 2) AS "退款金额",
+               ROUND(100.0 * cents / NULLIF(SUM(cents) OVER (), 0), 2) AS "退款额占比"
+        FROM by_reason ORDER BY cents DESC, reason
+    """
+
+
+def _batches(scope: str) -> str:
+    # Largest remainder allocation at order grain guarantees exact reconciliation
+    # after rounding. Each order has at most one line per product, so line counts
+    # are order counts *within* a SKU. They are not additive across SKUs.
+    return f"""
+        WITH lines AS (
+            SELECT o.order_id, i.item_id, p.sku, i.batch_no, o.delivery_days,
+                   CAST(ROUND(o.paid_amount * 100) AS INTEGER) AS paid,
+                   CAST(ROUND(COALESCE(r.amount, 0) * 100) AS INTEGER) AS returned,
+                   CAST(ROUND(i.unit_price * 100) AS INTEGER) * i.quantity AS subtotal
+            FROM orders o
+            JOIN users u ON u.user_id = o.user_id
+            JOIN order_items i ON i.order_id = o.order_id
+            JOIN products p ON p.product_id = i.product_id
+            LEFT JOIN refunds r ON r.order_id = o.order_id
+            WHERE {scope}
+        ), shares AS (
+            SELECT order_id, sku, batch_no, delivery_days, returned,
+                   (returned * subtotal) / paid AS base_cents,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY order_id ORDER BY (returned * subtotal) % paid DESC, item_id
+                   ) AS priority
+            FROM lines
+        ), allocated AS (
+            SELECT sku, batch_no, delivery_days, returned,
+                   base_cents + CASE
+                       WHEN priority <= returned - SUM(base_cents) OVER (PARTITION BY order_id)
+                       THEN 1 ELSE 0 END AS cents
+            FROM shares
+        )
+        SELECT sku AS "SKU", batch_no AS "批次", COUNT(*) AS "支付订单数",
+               ROUND(SUM(cents) / 100.0, 2) AS "退款金额",
+               ROUND(100.0 * SUM(cents) / NULLIF(SUM(SUM(cents)) OVER (), 0), 2) AS "退款额占比",
+               ROUND(100.0 * AVG(returned > 0), 2) AS "退款率",
+               ROUND(100.0 * AVG(delivery_days > 7), 2) AS "履约延迟率",
+               ROUND(AVG(delivery_days), 2) AS "平均配送天数"
+        FROM allocated GROUP BY sku, batch_no ORDER BY SUM(cents) DESC, sku, batch_no
+    """
+
+
+def attribution_queries(intent: Intent) -> list[tuple[str, str]]:
+    """Compile a two-period comparison and three independently auditable drills."""
+    scope = _scope(intent)
+    previous, current = _periods(intent)
+    cohort = _cohort(previous, current, scope)
+    current_scope = f"{scope} AND {current.predicate()}"
+    return [
+        ("周期对比", _summary(previous, current, cohort).strip()),
+        _contribution(intent, previous, current, cohort),
+        ("退款原因", _reasons(current_scope).strip()),
+        ("批次与商品", _batches(current_scope).strip()),
+    ]
+
+
+def trend_query(intent: Intent) -> tuple[str, str]:
+    """Split the union of the two scoped windows by actual purchase month."""
+    scope = _scope(intent)
+    previous, current = _periods(intent)
+    cohort = _cohort(previous, current, scope)
+    sql = f"""
+        WITH cohort AS ({cohort})
+        SELECT SUBSTR(c.order_date, 1, 7) AS "月份", {_MEASURES}
+        FROM cohort c GROUP BY 1 ORDER BY 1
+    """
+    return "逐月拆解", sql.strip()
