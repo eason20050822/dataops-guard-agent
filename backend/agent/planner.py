@@ -115,6 +115,14 @@ def _validate(i: Intent):
     for value in (i.start, i.end):
         if date.fromisoformat(value).isoformat() != value:
             raise Clarify("日期格式应为 YYYY-MM-DD。")
+    if i.refund_kind not in ("", "全额退款", "部分退款") or type(i.settlement) is not bool:
+        raise Clarify("不支持该退款条件。")
+    if (i.refund_kind or i.settlement) and i.metric not in {
+        "refund_amount",
+        "refund_orders",
+        "full_refunds",
+    }:
+        raise Clarify("退款日和退款类型仅支持退款金额和退款单量。")
     if i.metric not in ITEMS and (i.sku or i.category):
         raise Clarify("商品筛选支持销量、商品销售额、毛利与毛利率，避免多件订单重复计费。")
 
@@ -247,12 +255,21 @@ def _campaign(i: Intent, context: Context) -> str:
     expr = "SUM(o.paid_amount) / NULLIF(SUM(c.spend),0)"
     if i.metric not in context.rules:
         return _aggregate(i, dim, expr, "投入产出比", source, where)
-    base = (
-        "SELECT c.campaign_id, c.channel, c.name, c.start_date, c.spend, SUM(o.paid_amount) AS revenue "
-        f"FROM {source} WHERE {' AND '.join(where)} GROUP BY c.campaign_id, c.channel, c.name, c.start_date, c.spend"
+    # Budgets must include campaigns with no paid orders. Aggregate at the
+    # campaign grain first so neither a repeated nor a missing sale changes spend.
+    payments = (
+        "SELECT o.campaign_id, SUM(o.paid_amount) AS revenue "
+        "FROM orders o JOIN users u ON u.user_id=o.user_id "
+        "WHERE o.status='paid' AND u.is_test=0 GROUP BY o.campaign_id"
     )
-    return f"WITH budgets AS ({base}) " + _aggregate(
-        i, dim, "SUM(c.revenue) / NULLIF(SUM(c.spend), 0)", "投入产出比", "budgets c", []
+    ledger = "campaigns c LEFT JOIN payments v ON v.campaign_id=c.campaign_id"
+    return f"WITH payments AS ({payments}) " + _aggregate(
+        i,
+        dim,
+        "SUM(COALESCE(v.revenue,0)) / NULLIF(SUM(c.spend), 0)",
+        "投入产出比",
+        ledger,
+        _filters(i, day, "c", False),
     )
 
 
@@ -271,12 +288,20 @@ def compile_sql(i: Intent, context: Context) -> str:
         day, owner, source = "u.signup_date", "u", "users u"
     else:
         day, owner, source = "o.order_date", "u", "orders o JOIN users u ON u.user_id = o.user_id"
+    if i.settlement:
+        day = "r.refund_date"
     dim = _dimension(i, day, owner)
     where = _filters(i, day, owner, context.linked)
-    if day == "o.order_date" and m != "cancel_rate":
+    if day in {"o.order_date", "r.refund_date"} and m != "cancel_rate":
         where.append("o.status = 'paid'")
     if m in REFUNDS:
         source += " LEFT JOIN refunds r ON r.order_id = o.order_id"
+        if i.refund_kind:
+            where.append(
+                "r.amount >= o.paid_amount"
+                if i.refund_kind == "全额退款"
+                else "r.amount < o.paid_amount"
+            )
     if m in ITEMS:
         source += " JOIN order_items i ON i.order_id = o.order_id JOIN products p ON p.product_id = i.product_id"
     if m in TICKETS:

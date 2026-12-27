@@ -82,6 +82,24 @@ def _literal_lengths(query: str, patterns: dict[str, re.Pattern[str]]) -> dict[s
     return lengths
 
 
+def literal_metrics(question: str) -> dict[str, int]:
+    """Map each explicit, non-nested business term to its longest matched length."""
+    return _literal_lengths(_compact(question), _load()[2])
+
+
+@lru_cache(maxsize=1)
+def _glossary_names() -> frozenset[str]:
+    return frozenset(
+        _compact(name) for item in _load()[0].values() for name in (item.title, *item.aliases)
+    )
+
+
+def overlaps_metric(term: str) -> bool:
+    """Reject a new term when it contains or truncates a registered phrase."""
+    name = _compact(term)
+    return not name or any(name in value or value in name for value in _glossary_names())
+
+
 def retrieve(question: str, k: int = 4) -> list[Match]:
     """Rerank BM25/cosine RRF with explicit aliases and return auditable scores.
 

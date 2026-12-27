@@ -38,7 +38,15 @@ def _rules(i: Intent | None, hits: list[Match]) -> list[Match]:
         keys += ["attribution", "batch_attribution", "refund_rate"]
     elif i.metric in {"repeat_rate", "valid_aov"}:
         keys.append("valid_orders")
-    elif i.metric in {"refund_rate", "refund_amount", "net_gmv", "valid_gmv", "refund_ratio"}:
+    elif i.metric in {
+        "refund_rate",
+        "refund_amount",
+        "net_gmv",
+        "valid_gmv",
+        "refund_ratio",
+        "refund_orders",
+        "full_refunds",
+    }:
         keys.append("refund_cohort")
     elif i.metric in {"high_value", "retention"}:
         keys.append("time_window")
@@ -95,8 +103,14 @@ def ground(
     else:
         names = [name for metric in metrics for name in metric.tables]
     tables = list(TABLES) if not names or variant == "direct" else linked_tables(names)
-    context = Context(tuple(tables), frozenset(m.id for m in metrics), variant != "direct")
+    context = Context(tuple(tables), frozenset(m.id for m in metrics))
     prompt = _prompt(tables, metrics, memories)
+    if variant == "full" and intent and (intent.settlement or intent.refund_kind):
+        period = "refunds.refund_date" if intent.settlement else "orders.order_date"
+        prompt += f"\n本次资金按 {period} 筛选并分组，原订单须已支付且非测试。"
+        if intent.refund_kind:
+            comparison = ">=" if intent.refund_kind == "全额退款" else "<"
+            prompt += f"仅统计 {intent.refund_kind}，要求 refunds.amount {comparison} orders.paid_amount。"
     all_schema = _prompt(list(TABLES), [], [])
     return Grounding(
         intent,

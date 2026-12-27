@@ -426,3 +426,97 @@ def test_unannotated_ablation_sql_still_obeys_readonly_budget(ledger: Path, ques
         data = ground(question, [], variant=variant)
         assert not data.context.rules
         assert execute_readonly(ledger, compile_sql(data.intent, data.context))
+
+
+def test_refund_type_and_settlement_are_explicitly_different(ledger: Path):
+    assert execute(ledger, f"{WINDOW}全额退款金额") == [{"退款金额": 2000}]
+    assert execute(ledger, f"{WINDOW}部分退款金额") == [{"退款金额": 300}]
+    # One full and one partial refund were settled after the selected order window.
+    assert execute(ledger, "2025-10-07至2025-10-12按退款日统计退款金额") == [{"退款金额": 800}]
+    assert execute(ledger, "2025-10-07至2025-10-12按退款日统计部分退款单数") == [{"退款单数": 1}]
+    data = ground("按退款日统计部分退款金额", [])
+    assert (
+        "refunds.refund_date" in data.prompt
+        and "refunds.amount < orders.paid_amount" in data.prompt
+    )
+    assert "部分退款" in data.intent.scope and "按退款日" in data.intent.scope
+
+
+def test_zero_conversion_budget_is_included_only_once(ledger: Path, tmp_path):
+    import shutil
+
+    copy = tmp_path / "cohort.sqlite"
+    shutil.copyfile(ledger, copy)
+    with closing(sqlite3.connect(copy)) as db, db:
+        db.execute("INSERT INTO campaigns VALUES (4,'零成交','自然','2025-10-01','2025-12-31',100)")
+    assert execute(copy, "2025Q4 广告投入产出比") == [{"投入产出比": 11.25}]
+    assert {"活动": "零成交", "投入产出比": 0} in execute(copy, "2025Q4 按活动看广告投入产出比")
+
+
+def test_default_cohort_is_identical_for_both_baselines(ledger: Path):
+    for variant in ("direct", "schema"):
+        data = ground(f"{WINDOW}实付GMV", [], variant=variant)
+        assert execute_readonly(ledger, compile_sql(data.intent, data.context)) == [
+            {"实付GMV": 4400}
+        ]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "不含华南的订单数",
+        "剔除广告渠道订单数",
+        "华东以外的 GMV",
+        "2025 年按渠道和地区统计销售额",
+        "2025年上海市的有效GMV",
+        "2025年AX-17与HM-11的销量",
+        "2025年有效GMV与净GMV的差额",
+        "2025年逐日看净GMV",
+        "近 90 天实付超过 3,000 元的用户数",
+        "按退款日看净GMV",
+        "2025年只看测试用户的销售额",
+        "2025 年销量前 300 的商品",
+    ],
+)
+def test_unsupported_scopes_are_never_silently_dropped(query):
+    with pytest.raises(Clarify):
+        ground(query, [])
+
+
+@pytest.mark.parametrize(
+    ("query", "metric", "dimension", "region", "channel", "limit", "ascending"),
+    [
+        ("华东地区的各渠道销售额", "paid_gmv", "渠道", "华东", "", 200, False),
+        ("2025年推荐一下产品销量前5名", "units", "商品", "", "", 5, False),
+        ("2025年推荐渠道产品销量前三名", "units", "商品", "", "推荐", 3, False),
+        ("订单总额最高的3个地区", "paid_gmv", "区域", "", "", 3, False),
+        ("按地区看订单量从低到高排列", "order_count", "区域", "", "", 200, True),
+        ("近 90 天实付 ≥2,000 元的用户数", "high_value", "", "", "", 200, False),
+        ("2025 年去掉全额退款的营业额", "valid_gmv", "", "", "", 200, False),
+        ("最近三个自然月订单数", "order_count", "", "", "", 200, False),
+    ],
+)
+def test_focused_grouping_ranking_and_metric_intents(
+    query, metric, dimension, region, channel, limit, ascending
+):
+    i = ground(query, []).intent
+    assert (i.metric, i.dimension, i.region, i.channel, i.limit, i.ascending) == (
+        metric,
+        dimension,
+        region,
+        channel,
+        limit,
+        ascending,
+    )
+
+
+def test_complete_names_of_all_supported_measures_resolve_and_compile():
+    from backend.agent.intent import SUPPORTED_METRICS
+    from backend.semantic_layer.catalog import by_id
+
+    for key in sorted(SUPPORTED_METRICS):
+        item = by_id(key)
+        for phrase in [item.title, *item.aliases]:
+            data = ground(phrase, [])
+            assert data.intent.metric == key, phrase
+            assert compile_sql(data.intent, data.context)

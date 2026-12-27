@@ -18,6 +18,11 @@ def analyze(intent: Intent | None, rows: list[Row], drills: list[Drill]) -> Anal
     try:
         if intent.attribution:
             return attribute(intent, rows, drills)
-        return summarize(intent, rows)
+        result = summarize(intent, rows)
+        if intent.settlement:
+            result.caveat += "按实际退款日统计现金流，包含以前下单、本期退款的订单。"
+        if intent.refund_kind:
+            result.caveat += f"仅包含已结算的{intent.refund_kind}。"
+        return result
     except SandboxError:
         return fallback(rows)
