@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   BrainCircuit,
@@ -50,7 +50,7 @@ function ForgetDialog({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
     return () => element?.close()
@@ -104,6 +104,9 @@ export function MemoryBrowser({ memories, metrics, source, onAsk, onForget }: Pr
   const [kind, setKind] = useState('')
   const [target, setTarget] = useState<Experience | null>(null)
   const [limit, setLimit] = useState(pageSize)
+  const origin = useRef<{ button: HTMLButtonElement; index: number } | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const empty = useRef<HTMLHeadingElement>(null)
   const demo = source === 'demo'
   const termsEnabled = !demo && metrics.some((m) => m.bindable)
   const filtered =
@@ -115,6 +118,19 @@ export function MemoryBrowser({ memories, metrics, source, onAsk, onForget }: Pr
         )
       : filterMemories(memories, query, kind)
   const StoreIcon = demo ? HardDrive : Database
+
+  useLayoutEffect(() => {
+    if (target || !origin.current) return
+    const { button, index } = origin.current
+    origin.current = null
+    // Cancel returns to the original button. After removal, focus the next
+    // visible question (or its predecessor), never another destructive button.
+    const questions = list.current?.querySelectorAll('h3')
+    const destination = button.isConnected
+      ? button
+      : (questions?.[index] ?? questions?.[index - 1] ?? empty.current)
+    destination?.focus()
+  }, [target])
 
   function filter(input: string, type: string) {
     setLimit(pageSize)
@@ -164,13 +180,17 @@ export function MemoryBrowser({ memories, metrics, source, onAsk, onForget }: Pr
           {memories.length === 0 ? (
             <>
               <BrainCircuit size={28} aria-hidden />
-              <h2>还没有保存的记忆</h2>
+              <h2 ref={empty} tabIndex={-1}>
+                还没有保存的记忆
+              </h2>
               <p>在智能问数中给查询结果点赞，或提交一条纠偏反馈，即可在这里查看。</p>
             </>
           ) : (
             <>
               <SearchX size={27} aria-hidden />
-              <h2>没有符合条件的记忆</h2>
+              <h2 ref={empty} tabIndex={-1}>
+                没有符合条件的记忆
+              </h2>
               <button type="button" className="btn" onClick={() => filter('', '')}>
                 清除筛选
               </button>
@@ -178,8 +198,8 @@ export function MemoryBrowser({ memories, metrics, source, onAsk, onForget }: Pr
           )}
         </div>
       ) : (
-        <div className="kn-memory-list surface">
-          {filtered.slice(0, limit).map((item) => {
+        <div className="kn-memory-list surface" ref={list}>
+          {filtered.slice(0, limit).map((item, index) => {
             const corrected = item.kind === 'correction'
             const Icon = corrected ? MessageSquareText : ThumbsUp
             return (
@@ -191,7 +211,7 @@ export function MemoryBrowser({ memories, metrics, source, onAsk, onForget }: Pr
                   </span>
                   <time dateTime={item.created_at}>{localTime(item.created_at)}</time>
                 </header>
-                <h3>{item.question}</h3>
+                <h3 tabIndex={-1}>{item.question}</h3>
                 {item.term && (
                   <p className="term-evidence">
                     <b>
@@ -213,7 +233,10 @@ export function MemoryBrowser({ memories, metrics, source, onAsk, onForget }: Pr
                     className="icon-btn"
                     aria-label="删除记忆"
                     title="删除记忆"
-                    onClick={() => setTarget(item)}
+                    onClick={(event) => {
+                      origin.current = { button: event.currentTarget, index }
+                      setTarget(item)
+                    }}
                   >
                     <Trash2 size={15} aria-hidden />
                   </button>

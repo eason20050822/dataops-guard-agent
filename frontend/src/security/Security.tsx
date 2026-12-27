@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, CircleAlert, ListChecks, LoaderCircle, Play, PlayCircle, Square } from 'lucide-react'
 import type { Attack, Audit, Run, Source } from '../domain'
 import AuditLog from './AuditLog'
@@ -27,9 +27,8 @@ export default function Security(props: SecurityProps) {
 }
 
 function Session({ attacks, onTest, source, audits, onRefresh, initialId }: SecurityProps) {
-  const [selected, setSelected] = useState(
-    attacks.find((a) => a.id === initialId)?.id ?? attacks[0]?.id ?? '',
-  )
+  const linkedId = attacks.find((a) => a.id === initialId)?.id
+  const [selected, setSelected] = useState(linkedId ?? attacks[0]?.id ?? '')
   const [filter, setFilter] = useState('all')
   const [results, setResults] = useState<Record<string, Attempt>>({})
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -37,6 +36,7 @@ function Session({ attacks, onTest, source, audits, onRefresh, initialId }: Secu
   const [stopped, setStopped] = useState(false)
   const flight = useRef<{ stop: boolean } | null>(null)
   const caseList = useRef<HTMLDivElement>(null)
+  const linkedRow = useRef<HTMLButtonElement>(null)
   const action = source === 'demo' ? '回放' : '验证'
   const running = progress !== null
   const batch = !!progress && progress.total > 1
@@ -53,11 +53,20 @@ function Session({ attacks, onTest, source, audits, onRefresh, initialId }: Secu
     [],
   )
 
-  useEffect(() => {
-    if (!initialId || !attacks.some((a) => a.id === initialId)) return
+  useLayoutEffect(() => {
+    if (!linkedId) return
+    // A preceding filter can hide the destination. Restore it before the next paint.
     setFilter('all')
-    setSelected(initialId)
-  }, [initialId, attacks])
+    setSelected(linkedId)
+    // A deep link selects a case without running it. Plain visits keep default focus.
+    const frame = requestAnimationFrame(() => {
+      const row = linkedRow.current
+      if (!row || row.disabled) return
+      row.focus({ preventScroll: true })
+      row.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [linkedId])
 
   useEffect(() => {
     const list = caseList.current
@@ -239,6 +248,7 @@ function Session({ attacks, onTest, source, audits, onRefresh, initialId }: Secu
                   <button
                     type="button"
                     key={attack.id}
+                    ref={attack.id === linkedId ? linkedRow : undefined}
                     className="sec-case"
                     aria-pressed={current?.id === attack.id}
                     aria-label={`${action} ${attack.id} ${attack.title}，${label}`}

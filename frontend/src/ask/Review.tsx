@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowRight, BookOpen, CircleCheck, Code2, Link2, PencilLine, ThumbsUp } from 'lucide-react'
 import { source } from '../client'
@@ -44,6 +44,9 @@ export default function Review({
   const [sql, setSql] = useState(run.sql)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const likeButton = useRef<HTMLButtonElement>(null)
+  const correctButton = useRef<HTMLButtonElement>(null)
+  const restoreAfterSave = useRef(false)
   const canEdit = source === 'live' && !run.drills.length
   const options = metrics.filter((m) => m.bindable === true)
   const canBind =
@@ -58,6 +61,14 @@ export default function Review({
     ? Boolean(canBind && name && !warning && selected)
     : Boolean((note.trim() || sql !== run.sql) && (!canEdit || sql.trim()))
 
+  useLayoutEffect(() => {
+    if (!restoreAfterSave.current || pending || dialog) return
+    restoreAfterSave.current = false
+    // Save temporarily disables both triggers. Respect any focus the user has moved.
+    const active = document.activeElement
+    if (active === document.body || active === likeButton.current) correctButton.current?.focus()
+  }, [pending, dialog, saved])
+
   async function submit(body: Feedback) {
     if (pending) return
     setPending(true)
@@ -65,6 +76,7 @@ export default function Review({
     try {
       await onFeedback(run, body)
       if (body.term) onBound()
+      else restoreAfterSave.current = true
       setDialog(false)
     } catch (e) {
       if (body.kind === 'like') notify(readError(e))
@@ -116,6 +128,7 @@ export default function Review({
     <div className="bi-review">
       {run.status === 'completed' && (
         <button
+          ref={likeButton}
           type="button"
           className={'btn plain' + (saved ? ' saved' : '')}
           disabled={pending || Boolean(saved)}
@@ -126,6 +139,7 @@ export default function Review({
         </button>
       )}
       <button
+        ref={correctButton}
         type="button"
         className="btn plain"
         disabled={pending}
