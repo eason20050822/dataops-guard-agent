@@ -113,7 +113,7 @@ export default function Review({
   }
 
   // A second, exact SQL memory for the same reviewed term would outlive its revocation.
-  if (source === 'live' && (saved?.term || run.model === 'reviewed-term')) {
+  if (source === 'live' && (saved?.term || run.memories.some((m) => m.used && m.term))) {
     return (
       <div className="bi-review">
         <a className="btn plain term-manage" href="#/knowledge?tab=memory">

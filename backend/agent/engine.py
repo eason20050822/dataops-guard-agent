@@ -98,8 +98,8 @@ class Agent:
 
     def _remember(self, run: Run) -> None:
         # Feedback needs a server-owned query/SQL pair, not a second copy of every result row.
-        binding = [m.model_copy(deep=True) for m in run.memories if m.used and m.term]
-        copy = run.model_copy(update={"rows": [], "drills": [], "memories": binding}, deep=True)
+        applied = [m for m in run.memories if m.used]
+        copy = run.model_copy(update={"rows": [], "drills": [], "memories": applied}, deep=True)
         self.receipts.save(Receipt(copy))
 
     @staticmethod
@@ -134,6 +134,8 @@ class Agent:
             ):
                 raise GuardViolation("pii", "private_value", "请移除反馈中的私密信息或访问凭据。")
             if term or metric:
+                if any(m.used and m.term for m in result.memories):
+                    raise ValueError("这次问数已使用团队叫法，请先移除绑定并重新问数后再确认。")
                 if feedback.kind != "correction" or result.model in {
                     "cohort-analysis",
                     "sqlite-readonly",
@@ -155,15 +157,25 @@ class Agent:
             rows = execute_readonly(self.warehouse, safe)
             if not rows or not any(value is not None for row in rows for value in row.values()):
                 raise ValueError("修订查询未得到数据，未写入记忆。")
-            if result.model == "reviewed-term" and not term and result.memories:
+            # A term can compile into a multi-statement attribution plan. Its executor
+            # name changes, but its reviewed definition still owns the feedback.
+            binding = next((m for m in result.memories if m.used and m.term), None)
+            if binding is not None and not term:
                 if safe != result.sql:
                     raise ValueError("请先移除团队叫法绑定，再提供自定义 SQL。")
                 stored = self.memory.annotate_binding(
-                    result.memories[0], feedback.note if feedback.kind == "correction" else None
+                    binding, feedback.note if feedback.kind == "correction" else None
                 )
             else:
                 stored = self.memory.save(
-                    result.question, safe, feedback.note, feedback.kind, term=term, metric_id=metric
+                    result.question,
+                    safe,
+                    feedback.note,
+                    feedback.kind,
+                    term=term,
+                    metric_id=metric,
+                    observed=next((m for m in result.memories if m.used and not m.term), None),
+                    keep_sql=not term and safe == result.sql,
                 )
         except GuardViolation as exc:
             self.audit.record(result.id, result.question, "block", exc.layer, exc.code, str(exc))

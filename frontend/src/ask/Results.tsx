@@ -313,16 +313,15 @@ export default function Results({
   const evidence = <Evidence metrics={metrics} run={run} notify={notify} selected={sqlIndex} />
   const ready = run.status === 'completed'
   const approved = run.status === 'pending'
-  const method =
-    run.model === 'reviewed-term'
-      ? '按口径重编译'
-      : run.memories.some((m) => m.used)
-        ? '已复用 SQL'
-        : run.mode === 'remote'
-          ? run.model
-          : source === 'demo'
-            ? '回放记录'
-            : '本机执行'
+  const method = run.memories.some((m) => m.used && m.term)
+    ? '按口径重编译'
+    : run.memories.some((m) => m.used)
+      ? '已复用 SQL'
+      : run.mode === 'remote'
+        ? run.model
+        : source === 'demo'
+          ? '回放记录'
+          : '本机执行'
   const review = (
     <Review
       run={run}

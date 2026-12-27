@@ -146,6 +146,51 @@ test('reviewed terms transfer only the metric to new scopes and support revocati
   expect(errors).toEqual([])
 })
 
+test('a governed term remains revocable after an attribution run and a late like', async ({
+  page,
+}) => {
+  const question = '2025 Q2 华南云帆流水是多少？'
+  const follow = '2025 Q4 华东云帆流水相比 Q2 增长了多少？'
+  const initial = await page.request.post(api + '/ask', { data: { question } })
+  const cold = await initial.json()
+  expect(cold.status).toBe('clarify')
+  const taught = await page.request.post(api + '/feedback', {
+    data: {
+      run_id: cold.id,
+      kind: 'correction',
+      term: '云帆流水',
+      metric_id: 'net_gmv',
+    },
+  })
+  expect(taught.ok()).toBe(true)
+  const rule = await taught.json()
+  try {
+    await page.goto(live)
+    await expect(page.getByRole('heading', { name: '归因分析' })).toBeVisible()
+    await ask(page, follow, '归因分析')
+    await expect(page.locator('.result-summary')).toContainText('按口径重编译')
+    await expect(page.locator('.result-summary')).not.toContainText('已复用 SQL')
+    await expect(page.getByRole('link', { name: '管理叫法' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '赞同并记住' })).toHaveCount(0)
+    await expect(page.locator('.bi-insights')).toContainText('16.71%')
+    const replay = await (
+      await page.request.post(api + '/ask', { data: { question: follow } })
+    ).json()
+    expect(replay.drills).toHaveLength(4)
+    const save = await page.request.post(api + '/feedback', {
+      data: { run_id: replay.id, kind: 'like' },
+    })
+    expect((await save.json()).id).toBe(rule.id)
+    const entries: Experience[] = await (await page.request.get(api + '/memories')).json()
+    expect(entries.filter((m) => m.question.includes('云帆流水')).map((m) => m.id)).toEqual([rule.id])
+  } finally {
+    expect((await page.request.delete(api + '/memories/' + rule.id)).ok()).toBe(true)
+  }
+  await page.reload()
+  await expect(page.getByRole('heading', { name: '归因分析' })).toBeVisible()
+  await ask(page, follow, '需要补充口径')
+})
+
 test('static replay offers local notes without a binding editor', async ({ page }) => {
   await page.goto('/#/ask')
   await page.getByRole('button', { name: '有效 GMV', exact: true }).last().click()

@@ -109,7 +109,16 @@ class MemoryStore:
         return db
 
     def save(
-        self, question: str, sql: str, note: str, kind: str, *, term: str = "", metric_id: str = ""
+        self,
+        question: str,
+        sql: str,
+        note: str,
+        kind: str,
+        *,
+        term: str = "",
+        metric_id: str = "",
+        observed: Experience | None = None,
+        keep_sql: bool = False,
     ) -> Experience:
         if kind not in ("like", "correction"):
             raise ValueError("反馈类型须为 like 或 correction。")
@@ -125,6 +134,21 @@ class MemoryStore:
         now = datetime.now(timezone.utc).isoformat()
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            # The read and write share the same lock. A stale browser tab cannot
+            # recreate a deleted entry or restore old SQL by changing only a note.
+            current = db.execute(
+                f"SELECT {_PUBLIC} FROM agent_memories WHERE intent = ?", (intent,)
+            ).fetchone()
+            if observed is not None:
+                if not current or current["id"] != observed.id:
+                    raise ValueError("该条记忆已删除或替换，请重新问数。")
+                if current["sql"] != observed.sql:
+                    if kind == "like":
+                        return _experience(current)
+                    if current["sql"] != safe:
+                        raise ValueError("该条记忆的 SQL 已变更，请重新问数后再纠偏。")
+            if keep_sql and kind == "correction" and current and current["sql"] != safe:
+                raise ValueError("已有不同的纠偏 SQL，请重新问数后再补充说明。")
             if (
                 term
                 and db.execute(
@@ -135,15 +159,10 @@ class MemoryStore:
                 raise ValueError("团队叫法与已有记忆重叠，请先核对或移除旧记录。")
             # A note-only correction or a late feedback form cannot silently
             # remove a binding added while the old question was open.
-            if not term and kind == "correction":
-                original = db.execute(
-                    "SELECT term,metric_id,sql FROM agent_memories WHERE intent=? AND term<>''",
-                    (intent,),
-                ).fetchone()
-                if original:
-                    if safe != original["sql"]:
-                        raise ValueError("请先移除已有团队绑定，再使用自定义 SQL。")
-                    term, metric_id = original["term"], original["metric_id"]
+            if not term and kind == "correction" and current and current["term"]:
+                if safe != current["sql"]:
+                    raise ValueError("请先移除已有团队绑定，再使用自定义 SQL。")
+                term, metric_id = current["term"], current["metric_id"]
             # One atomic upsert resolves concurrent corrections and late likes.
             db.execute(
                 """
