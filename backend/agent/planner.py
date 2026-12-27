@@ -105,7 +105,7 @@ def _validate(i: Intent):
     for value, allowed in (
         (i.region, REGIONS),
         (i.channel, CHANNELS),
-        (i.category, tuple(row[3] for row in PRODUCTS)),
+        (i.category, tuple(row[2] for row in PRODUCTS)),
         (i.sku, tuple(row[0] for row in PRODUCTS)),
     ):
         if value and value not in allowed:
