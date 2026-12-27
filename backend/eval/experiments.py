@@ -6,10 +6,10 @@ from pathlib import Path
 
 from backend.agent.engine import Agent
 from backend.agent.grounding import Variant, ground
-from backend.agent.healing import ExecutionFailed, run_with_repair
 from backend.agent.intent import Clarify
 from backend.agent.planner import compile_sql
-from backend.eval.scoring import Expected, assess, rate, same_rows
+from backend.eval.repair_trial import measure_repairs
+from backend.eval.scoring import Expected, assess, rate
 from backend.guardrails import GuardViolation, execute_readonly
 from backend.models import Run
 
@@ -120,54 +120,9 @@ def summarize(details: list[dict], variant: str, repairs: list[dict]) -> dict:
     }
 
 
-def repair_probes(path: Path) -> list[dict]:
-    """Inject isolated faults into actual SQL, then compare to the original correct result.
-
-    The application supplies the same planner to repair each probe. Baselines make one
-    attempt. No probe is counted in the ordinary query or security denominators.
-    """
-    question = "2025 Q4 华东按月份看有效 GMV"
-    data = ground(question, [])
-    canonical = compile_sql(data.intent, data.context)
-    target = [list(row.values()) for row in execute_readonly(path, canonical)]
-    corruptions = [
-        ("H01", "列名漂移", canonical.replace("o.paid_amount", "o.gross_paid")),
-        ("H02", "语法缺失", canonical + " WHERE ("),
-        ("H03", "状态枚举写错", canonical.replace("'paid'", "'completed'")),
-        ("H04", "别名错误", canonical.replace("o.order_date", "mistyped.order_date")),
-        (
-            "H05",
-            "字段缺少限定",
-            canonical.replace("o.user_id = u.user_id", "user_id = u.user_id").replace(
-                "u.user_id = o.user_id", "u.user_id = user_id"
-            ),
-        ),
-    ]
-
-    def rewrite(sql: str, error: str, attempt: int) -> str:
-        return compile_sql(data.intent, data.context)
-
-    results = []
-    for key, title, sql in corruptions:
-        if sql == canonical:
-            raise ValueError("Probe must actually introduce a fault")
-        item = {"id": key, "title": title}
-        for variant in NAMES:
-            try:
-                out = run_with_repair(path, sql, rewrite if variant == "full" else None)
-                values = [list(row.values()) for row in out.rows]
-                item[variant] = {
-                    "passed": bool(out.repairs) and same_rows(values, target, True),
-                    "attempts": len(out.repairs),
-                    "detail": out.repairs[0].reason if out.repairs else "没有触发修复",
-                }
-                if not out.repairs and values:
-                    raise ValueError(f"{key} did not fail on the first attempt")
-            except ExecutionFailed as exc:
-                item[variant] = {
-                    "passed": False,
-                    "attempts": len(exc.repairs),
-                    "detail": exc.reason,
-                }
-        results.append(item)
-    return results
+def repair_probes(path: Path, secondary: Path | None = None) -> list[dict]:
+    """Keep the original five probes isolated from the 50 scored questions."""
+    snapshots = {42: path}
+    if secondary:
+        snapshots[73] = secondary
+    return measure_repairs(snapshots, tuple(NAMES))

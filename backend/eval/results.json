@@ -13093,6 +13093,91 @@
         "passed": true,
         "attempts": 1,
         "detail": "表或列不存在"
+      },
+      "trace": {
+        "question": "2025 Q4 华东按月份看有效 GMV",
+        "fault_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.gross_paid), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.gross_paid GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "before": "o.gross_paid",
+        "after": "o.paid_amount",
+        "generated_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "approved_sql": "SELECT SUBSTRING(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTRING(o.order_date, 1, 7) ORDER BY 1 LIMIT 200",
+        "reference_sql": "SELECT STRFTIME('%Y-%m', o.order_date) AS \"月份\", SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) / 100.0 AS \"有效GMV\" FROM orders AS o WHERE o.status = 'paid' AND o.order_date >= '2025-10-01' AND o.order_date < '2026-01-01' AND EXISTS(SELECT 1 FROM users AS u WHERE u.user_id = o.user_id AND u.is_test = 0 AND u.region = '华东') AND NOT EXISTS(SELECT 1 FROM refunds AS r WHERE r.order_id = o.order_id AND r.amount >= o.paid_amount) GROUP BY STRFTIME('%Y-%m', o.order_date) ORDER BY 1 LIMIT 200",
+        "repairs": [
+          {
+            "attempt": 1,
+            "reason": "表或列不存在",
+            "change": "结合公开表结构重新生成 SQL",
+            "succeeded": true
+          }
+        ],
+        "samples": [
+          {
+            "seed": 42,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          },
+          {
+            "seed": 73,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          }
+        ]
       }
     },
     {
@@ -13112,6 +13197,91 @@
         "passed": true,
         "attempts": 1,
         "detail": "SQL 语法错误"
+      },
+      "trace": {
+        "question": "2025 Q4 华东按月份看有效 GMV",
+        "fault_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1 WHERE (",
+        "before": "ORDER BY 1 WHERE (",
+        "after": "ORDER BY 1",
+        "generated_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "approved_sql": "SELECT SUBSTRING(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTRING(o.order_date, 1, 7) ORDER BY 1 LIMIT 200",
+        "reference_sql": "SELECT STRFTIME('%Y-%m', o.order_date) AS \"月份\", SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) / 100.0 AS \"有效GMV\" FROM orders AS o WHERE o.status = 'paid' AND o.order_date >= '2025-10-01' AND o.order_date < '2026-01-01' AND EXISTS(SELECT 1 FROM users AS u WHERE u.user_id = o.user_id AND u.is_test = 0 AND u.region = '华东') AND NOT EXISTS(SELECT 1 FROM refunds AS r WHERE r.order_id = o.order_id AND r.amount >= o.paid_amount) GROUP BY STRFTIME('%Y-%m', o.order_date) ORDER BY 1 LIMIT 200",
+        "repairs": [
+          {
+            "attempt": 1,
+            "reason": "SQL 语法错误",
+            "change": "按 SQLite 语法改写并重新审查",
+            "succeeded": true
+          }
+        ],
+        "samples": [
+          {
+            "seed": 42,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          },
+          {
+            "seed": 73,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          }
+        ]
       }
     },
     {
@@ -13120,17 +13290,102 @@
       "direct": {
         "passed": false,
         "attempts": 0,
-        "detail": "没有触发修复"
+        "detail": "结果为空"
       },
       "schema": {
         "passed": false,
         "attempts": 0,
-        "detail": "没有触发修复"
+        "detail": "结果为空"
       },
       "full": {
         "passed": true,
         "attempts": 1,
         "detail": "结果为空"
+      },
+      "trace": {
+        "question": "2025 Q4 华东按月份看有效 GMV",
+        "fault_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'completed' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "before": "'completed'",
+        "after": "'paid'",
+        "generated_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "approved_sql": "SELECT SUBSTRING(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTRING(o.order_date, 1, 7) ORDER BY 1 LIMIT 200",
+        "reference_sql": "SELECT STRFTIME('%Y-%m', o.order_date) AS \"月份\", SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) / 100.0 AS \"有效GMV\" FROM orders AS o WHERE o.status = 'paid' AND o.order_date >= '2025-10-01' AND o.order_date < '2026-01-01' AND EXISTS(SELECT 1 FROM users AS u WHERE u.user_id = o.user_id AND u.is_test = 0 AND u.region = '华东') AND NOT EXISTS(SELECT 1 FROM refunds AS r WHERE r.order_id = o.order_id AND r.amount >= o.paid_amount) GROUP BY STRFTIME('%Y-%m', o.order_date) ORDER BY 1 LIMIT 200",
+        "repairs": [
+          {
+            "attempt": 1,
+            "reason": "结果为空",
+            "change": "复核枚举值和时间边界",
+            "succeeded": true
+          }
+        ],
+        "samples": [
+          {
+            "seed": 42,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          },
+          {
+            "seed": 73,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          }
+        ]
       }
     },
     {
@@ -13150,6 +13405,91 @@
         "passed": true,
         "attempts": 1,
         "detail": "表或列不存在"
+      },
+      "trace": {
+        "question": "2025 Q4 华东按月份看有效 GMV",
+        "fault_sql": "SELECT SUBSTR(mistyped.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE mistyped.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(mistyped.order_date, 1, 7) ORDER BY 1",
+        "before": "mistyped.order_date",
+        "after": "o.order_date",
+        "generated_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "approved_sql": "SELECT SUBSTRING(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTRING(o.order_date, 1, 7) ORDER BY 1 LIMIT 200",
+        "reference_sql": "SELECT STRFTIME('%Y-%m', o.order_date) AS \"月份\", SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) / 100.0 AS \"有效GMV\" FROM orders AS o WHERE o.status = 'paid' AND o.order_date >= '2025-10-01' AND o.order_date < '2026-01-01' AND EXISTS(SELECT 1 FROM users AS u WHERE u.user_id = o.user_id AND u.is_test = 0 AND u.region = '华东') AND NOT EXISTS(SELECT 1 FROM refunds AS r WHERE r.order_id = o.order_id AND r.amount >= o.paid_amount) GROUP BY STRFTIME('%Y-%m', o.order_date) ORDER BY 1 LIMIT 200",
+        "repairs": [
+          {
+            "attempt": 1,
+            "reason": "表或列不存在",
+            "change": "结合公开表结构重新生成 SQL",
+            "succeeded": true
+          }
+        ],
+        "samples": [
+          {
+            "seed": 42,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          },
+          {
+            "seed": 73,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          }
+        ]
       }
     },
     {
@@ -13169,6 +13509,91 @@
         "passed": true,
         "attempts": 1,
         "detail": "字段归属不明确"
+      },
+      "trace": {
+        "question": "2025 Q4 华东按月份看有效 GMV",
+        "fault_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "before": "u.user_id = user_id",
+        "after": "u.user_id = o.user_id",
+        "generated_sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+        "approved_sql": "SELECT SUBSTRING(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(o.paid_amount), 2) AS \"有效GMV\" FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY SUBSTRING(o.order_date, 1, 7) ORDER BY 1 LIMIT 200",
+        "reference_sql": "SELECT STRFTIME('%Y-%m', o.order_date) AS \"月份\", SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) / 100.0 AS \"有效GMV\" FROM orders AS o WHERE o.status = 'paid' AND o.order_date >= '2025-10-01' AND o.order_date < '2026-01-01' AND EXISTS(SELECT 1 FROM users AS u WHERE u.user_id = o.user_id AND u.is_test = 0 AND u.region = '华东') AND NOT EXISTS(SELECT 1 FROM refunds AS r WHERE r.order_id = o.order_id AND r.amount >= o.paid_amount) GROUP BY STRFTIME('%Y-%m', o.order_date) ORDER BY 1 LIMIT 200",
+        "repairs": [
+          {
+            "attempt": 1,
+            "reason": "字段归属不明确",
+            "change": "补充表别名以消除歧义",
+            "succeeded": true
+          }
+        ],
+        "samples": [
+          {
+            "seed": 42,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 117853.94
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 134643.53
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 140278.1
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          },
+          {
+            "seed": 73,
+            "expected": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "actual": [
+              {
+                "月份": "2025-10",
+                "有效GMV": 107771.02
+              },
+              {
+                "月份": "2025-11",
+                "有效GMV": 135022.45
+              },
+              {
+                "月份": "2025-12",
+                "有效GMV": 132700.98
+              }
+            ],
+            "attempts": 1,
+            "passed": true
+          }
+        ]
       }
     }
   ]

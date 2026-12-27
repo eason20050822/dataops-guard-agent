@@ -11,6 +11,16 @@ from backend.models import Repair, Row
 Rewrite = Callable[[str, str, int], str | None]
 
 
+def template_rewriter(build: Callable[[], str]) -> Rewrite:
+    """Regenerate from the bound intent only. Never relax filters on an empty result."""
+
+    def recompile(previous: str, diagnostic: str, attempt: int) -> str | None:
+        candidate = build()
+        return candidate if guard_sql(candidate) != previous else None
+
+    return recompile
+
+
 class ExecutionFailed(RuntimeError):
     def __init__(self, reason: str, repairs: list[Repair]):
         self.repairs = repairs

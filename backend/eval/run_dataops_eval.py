@@ -81,7 +81,7 @@ def evaluate(root: Path) -> dict:
             outcomes[variant] = outcome
         item["outcomes"] = outcomes
         details.append(item)
-    repairs = repair_probes(main.warehouse)
+    repairs = repair_probes(main.warehouse, holdout.warehouse)
     trial["core_replay"] = replay_core((main, holdout), cases[:40], details[:40])
     trial.update(verify_controls(main, memory_cases, trial))
     current_core = [summarize(details[:40], key, repairs) for key in NAMES]

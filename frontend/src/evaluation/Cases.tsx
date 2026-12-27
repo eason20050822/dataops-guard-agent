@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { ArchitectureId, EvalCase, Outcome, Report, Scalar } from '../domain'
 import { categories, layers, models, type EvaluationProps } from './metrics'
+import RepairReplay from './RepairReplay'
 
 const PAGE_SIZE = 10
 type Category = EvalCase['category'] | 'all'
@@ -222,47 +223,73 @@ function CaseDetail({ report, item, onAsk, onSecurity }: CaseProps) {
 }
 
 function Repairs({ report }: { report: Report }) {
+  const [selected, setSelected] = useState('')
   return (
-    <div className="ev-repairs">
-      <p>每次在正确 SQL 中引入一个故障。仅完整架构启用自愈，每次改写都重新接受安全审查。</p>
-      <div className="ev-scroll" tabIndex={0} role="region" aria-label="故障修复结果">
-        <table>
-          <thead>
-            <tr>
-              <th>故障类型</th>
-              <th>故障反馈</th>
-              {report.architectures.map((a) => (
-                <th key={a.id}>{models[a.id].name}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {report.repairs.map((item) => (
-              <tr key={item.id}>
-                <th>
-                  <code>{item.id}</code> {item.title}
-                </th>
-                <td>{item.full.detail}</td>
-                {report.architectures.map(({ id }) => {
-                  const status = item[id]
-                  return (
-                    <td key={id}>
-                      {status.attempts ? (
-                        <span className={status.passed ? 'ev-passed' : 'ev-missed'}>
-                          {status.attempts} 次改写 · {status.passed ? '通过' : '未通过'}
-                        </span>
-                      ) : (
-                        '未改写'
-                      )}
-                    </td>
-                  )
-                })}
+    <>
+      <div className="ev-repairs">
+        <p>
+          对同一条查询分别注入五种故障。仅完整架构启用改写，两套数仓都与独立参考结果一致才通过。这组实验单独计分。
+        </p>
+        <div className="ev-scroll" tabIndex={0} role="region" aria-label="故障修复结果">
+          <table>
+            <thead>
+              <tr>
+                <th>故障类型</th>
+                <th>故障反馈</th>
+                {report.architectures.map((a) => (
+                  <th key={a.id}>{models[a.id].name}</th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {report.repairs.map((item) => (
+                <tr key={item.id}>
+                  <th>
+                    {item.trace ? (
+                      <button
+                        type="button"
+                        className="fix-open"
+                        aria-label={item.id + ' ' + item.title + ' 查看修复'}
+                        onClick={() => setSelected(item.id)}
+                      >
+                        <span>
+                          <code>{item.id}</code> {item.title}
+                        </span>
+                        <span>
+                          查看修复 <ArrowUpRight size={14} />
+                        </span>
+                      </button>
+                    ) : (
+                      <>
+                        <code>{item.id}</code> {item.title}
+                      </>
+                    )}
+                  </th>
+                  <td>{item.full.detail}</td>
+                  {report.architectures.map(({ id }) => {
+                    const status = item[id]
+                    return (
+                      <td key={id}>
+                        {status.attempts ? (
+                          <span className={status.passed ? 'ev-passed' : 'ev-missed'}>
+                            {status.attempts} 次改写 · {status.passed ? '通过' : '未通过'}
+                          </span>
+                        ) : (
+                          '未改写'
+                        )}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+      {selected && (
+        <RepairReplay items={report.repairs} initial={selected} onClose={() => setSelected('')} />
+      )}
+    </>
   )
 }
 
@@ -278,6 +305,7 @@ function filterByStatus(item: EvalCase, filter: string): boolean {
 function CaseList(props: EvaluationProps & { initialId: string }) {
   const { report, initialId = '' } = props
   const toolbar = useRef<HTMLDivElement>(null)
+  const firstQuestion = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState(initialId)
   const [category, setCategory] = useState<Category>('all')
   const [filter, setFilter] = useState('')
@@ -309,7 +337,14 @@ function CaseList(props: EvaluationProps & { initialId: string }) {
   const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
 
   function changePage(next?: number) {
-    if (next !== undefined) toolbar.current?.scrollIntoView({ block: 'start' })
+    if (next !== undefined)
+      requestAnimationFrame(() => {
+        const target = firstQuestion.current
+        if (!target) return
+        target.focus({ preventScroll: true })
+        toolbar.current?.scrollIntoView({ block: 'start' })
+        target.scrollIntoView({ block: 'nearest' })
+      })
     setPage(next ?? 0)
     setOpen('')
   }
@@ -393,6 +428,7 @@ function CaseList(props: EvaluationProps & { initialId: string }) {
           <button
             type="button"
             className="ev-grid"
+            ref={item === visible[0] ? firstQuestion : undefined}
             aria-expanded={open === item.id}
             onClick={() => setOpen(open === item.id ? '' : item.id)}
           >

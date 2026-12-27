@@ -373,6 +373,17 @@ Schema Linking 指把问题中的概念落到真实表、字段和连接路径�
 
 可以读[模型修复测试](../tests/test_engine.py)中的 `test_remote_repair_uses_minimal_context_and_sanitized_diagnostics`。测试替身先返回含有不存在列 `wrong_key` 的查询。系统把错误列名和上一版 SQL 一起交给第二次请求，隐藏原始异常及文件路径。替身返回合法查询后，测试核对结果与参考 SQL 是否一致，并断言只发生一次改写。这个实验验证了调用链，无法据此估算真实模型修正错误的成功率。
 
+### 复盘一次真实的空结果
+
+在[评测看板](https://eason20050822.github.io/dataops-guard-agent/#/eval)底部打开「故障注入 → H03 查看修复」。[实验](../backend/eval/repair_trial.py)只改动支付状态，故意把 `'paid'` 改成 `'completed'`。这条 SQL 语法合法，但在两套仿真数仓都没有匹配行。
+
+1. 空结果触发与正常问数相同的 `template_rewriter`。它只接收已经确定的指标及查询范围，不读取参考答案。
+2. 重编译恢复支付状态，保留华东、2025 Q4 和按月分组。只读校验器复审、规范化 SQL 并加上 `LIMIT 200`。看板可分别查看故障、改写候选与实际执行文本。
+3. 独立参考 SQL 用 `EXISTS` 和 `NOT EXISTS` 选取订单，转换为整数分后按月求和。改写 SQL 使用左连接和汇总后取整。种子 42 的 12 月有效 GMV 为 140,278.10 元，种子 73 为 132,700.98 元，两个快照分别与自己的参照逐月相等才通过。
+4. [故障实验回归测试](../tests/test_repair_evidence.py)还会故意让改写结果偏一分、调换月份，或仅在第二套数仓改错范围。评分器必须拒绝这些结果。这里公布的是受控仿真记录，真实请求的安全审计日志只存指纹和决策等必要信息。
+
+Python 3.10 和 3.11 都走[同一套只读执行器](../backend/guardrails/execution.py)，包括只读连接、授权回调、截止时间和结果上限。Python 3.11 新增的 `Connection.setlimit` 允许额外限制 SQLite 表达式深度、列数及其他运行时资源。使用 3.10 时不具备这层附加限制。
+
 ## 7. 谁负责解释数字和画图
 
 [`analyze`](../backend/analysis/__init__.py) 根据意图和结果结构分派分析。普通问题进入 [`summarize`](../backend/analysis/summary.py)，归因问题进入 [`attribute`](../backend/analysis/attribution.py)。无法识别的输出结构会使用保守的 `fallback`。读原始 SQL 返回的表格时，需要自行核对字段含义。

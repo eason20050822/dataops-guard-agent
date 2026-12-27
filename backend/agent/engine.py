@@ -10,7 +10,13 @@ from uuid import uuid4
 from backend.agent.attribution import attribution_queries, trend_query
 from backend.agent.audit import AuditLog
 from backend.agent.grounding import Grounding, ground
-from backend.agent.healing import ExecutionFailed, Rewrite, run_with_repair, validate_plan
+from backend.agent.healing import (
+    ExecutionFailed,
+    Rewrite,
+    run_with_repair,
+    template_rewriter,
+    validate_plan,
+)
 from backend.agent.intent import SUPPORTED_METRICS, Clarify, Intent
 from backend.agent.planner import compile_sql
 from backend.agent.session import Receipt, Receipts
@@ -317,12 +323,8 @@ class Agent:
             raise Clarify("请给出指标或分析目标。")
         sql = compile_sql(intent, data.context)
 
-        def recompile(previous: str, diagnostic: str, attempt: int) -> str | None:
-            # A legitimate empty result must not trigger a broader or unfiltered query.
-            candidate = compile_sql(intent, data.context)
-            return candidate if guard_sql(candidate) != previous else None
-
-        return [("指标查询", sql)], recompile
+        rewrite = template_rewriter(lambda: compile_sql(intent, data.context))
+        return [("指标查询", sql)], rewrite
 
     def _execute(
         self,

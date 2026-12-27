@@ -73,6 +73,26 @@ export interface Audit {
   message: string
   fingerprint: string
 }
+type RecoveryRow = { 月份: string; 有效GMV: number }
+
+export interface RepairTrace {
+  question: string
+  fault_sql: string
+  before: string
+  after: string
+  generated_sql: string
+  approved_sql: string
+  reference_sql: string
+  repairs: Repair[]
+  samples: {
+    seed: number
+    actual: RecoveryRow[]
+    expected: RecoveryRow[]
+    attempts: number
+    passed: boolean
+  }[]
+}
+
 export interface Repair {
   attempt: number
   reason: string
@@ -274,7 +294,7 @@ export interface Report {
   }
   architectures: Architecture[]
   cases: EvalCase[]
-  repairs: ({ id: string; title: string } & Record<
+  repairs: ({ id: string; title: string; trace?: RepairTrace } & Record<
     ArchitectureId,
     { passed: boolean; attempts: number; detail: string }
   >)[]
