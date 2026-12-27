@@ -260,9 +260,15 @@ WHERE u.is_test = 0 AND u.region = '华东' AND o.status = 'paid'
 | 批次与商品 | `AX-17` 的 `E25Q4` 批次涉及 466 单，延迟率 92.92%，分摊退款 182,963.32 元 | 各批次分摊金额同样加总为 205,166.57 元 |
 | 逐月拆解 | 10、11、12 月退款率依次为 35.92%、40.00%、30.17% | 把 7 至 12 月金额按季度加总应回到主表。季度退款率需按订单量加权 |
 
-**为什么分摊到分？** 一单有多件商品，数仓只告诉我们整单退了多少钱。`_batches` 按每行商品金额占比分摊，先取整数分，剩下的分按余数从大到小补给各行。余数相同按 `item_id` 排序。比如 将 100 分平均分摊给三行等价商品，结果是 34、33、33 分，恰好合计 100 分。SQL 里的 `PARTITION BY order_id` 将这一步限制在同一笔订单内。
+**为什么分摊到分？** 一单有多件商品，数仓只告诉我们整单退了多少钱。`_batches` 按每行商品金额占比分摊，先取整数分，剩下的分按余数从大到小补给各行。余数相同按 `item_id` 排序。比如将 100 分平均分摊给三行等价商品，结果是 34、33、33 分，恰好合计 100 分。SQL 里的 `PARTITION BY order_id` 将这一步限制在同一笔订单内。
 
 **可以据此采取什么行动？** 优先调取这批货的出库和配送记录，与相同商品的其他批次对照。退款原因和批次是同一笔钱的两个切面，两者不能相加。一单可包含多个 SKU，跨 SKU 的订单数也不能相加。金额分摊无法证明退的是哪一件商品，也无法单凭这张表证明批次造成了下滑。
+
+### 换一个指标，需要几条 SQL
+
+打开 [X13 支付订单数](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X13) 的「SQL 审计」。这里只需三条查询。先看「周期对比」，华东支付订单从 10 月的 348 单增至 11 月的 425 单，环比增长 22.13%。再看「渠道贡献」，社交增加 39 单、自然和广告各增加 18 单、推荐增加 2 单，合计正好是 **77 单**。最后在「逐月拆解」核对两个月的单量。
+
+支付后退款的订单仍计入支付单数。[查询计划](../backend/agent/attribution.py)在主表中保留退款率作为参考。净 GMV 归因另查「退款原因」和「批次与商品」，所以主案例共执行五条 SQL。可以在[测试](../tests/test_calendar_pairs.py)里核对各渠道的基期、本期与增量三列。
 
 ## 5. 系统怎样把「净 GMV」翻译成 SQL
 
@@ -289,19 +295,25 @@ print([(m.id, m.score) for m in bound.evidence])
 2. [`retrieve`](../backend/semantic_layer/catalog.py) 接收两路排序。RRF 将每一路正分命中的 `1 ÷ (60 + 名次)` 相加。完整别名会加分，「净 GMV」优先于其中的「GMV」。[`facet_scores`](../backend/semantic_layer/facets.py) 还会识别对象与单位。「工单」是对象，「平均解决耗时」表示要算时间，系统给解决时长加分，降低工单数的优先级。在问数页的口径卡片里可以核算 `score = rrf + phrase_bonus + facet_bonus`。分数只用于排序。易错说明里常出现另一个指标的名称，因此它只在召回后展示。
 3. [`ground` 和 `_rules`](../backend/agent/grounding.py) 最多取 12 个候选。[`parse_intent`](../backend/agent/intent.py) 把问题整理成指标、时间、地区、维度和比较方式。这道题最终绑定 `net_gmv`、`attribution`、`batch_attribution`、`refund_rate`。某条必需规则即使没进候选，也会按目录标识补齐并保留零分。本例中 `batch_attribution` 与 `refund_rate` 就来自显式补齐。
 
-### 为什么会要求澄清
+### 从问题中提取可以核对的筛选条件
 
-先看 [业务限定词](../backend/agent/qualifiers.py) 与 [商品批次和售后条件](../backend/agent/filters.py) 如何把问题拆成可核对的条件。再读 [SQL 编译器](../backend/agent/planner.py) 的 `_validate`、`_filters` 和 `_aggregate`。即使调用者手工构造了一个 `Intent`，编译器也会重新检查 SKU、批次、原因和工单类型。可以用 [筛选回归测试](../tests/test_scoped_answers.py) 核对以下结果。
+先看[业务限定词](../backend/agent/qualifiers.py)与[商品批次和售后条件](../backend/agent/filters.py)如何把问题拆成可核对的条件。再读 [SQL 编译器](../backend/agent/planner.py)的 `_validate`、`_filters` 和 `_aggregate`。即使调用者手工构造了一个 `Intent`，编译器也会重新检查 SKU、批次、原因和工单类型。可以打开下表的回放，结合[筛选测试](../tests/test_scoped_answers.py)和[阈值测试](../tests/test_fact_predicates.py)核对结果。
 
-| 本机问法 | 答案 | 需要看哪一列 |
+| 本机问法 | 答案 | 如何核对 SQL |
 |---|---|---|
 | 2025 Q4 华东 AX17 销量 | 531 件 | 商品目录把 AX17 和「降噪蓝牙耳机」解析为 AX-17，再按明细数量求和 |
-| 2025 Q4 华东含 AX-17 的支付订单数 | 523 单 | `EXISTS` 只检查商品明细是否存在，每个订单计一次 |
+| 2025 Q4 华东[含 AX-17](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X15) 的支付订单数 | 523 单 | `EXISTS` 只检查商品明细是否存在，每个订单计一次 |
+| 2025 Q4 华东[仅含 AX-17](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X16) 的支付订单数 | 494 单 | 再用 `NOT EXISTS` 排除同时购买其他商品的 29 单。同款多件仍算一单 |
 | 华东 AX17 N25Q4 批次的订单退款率 | 8.77% | 先识别批次，再解析日期。只选同时匹配 SKU 和批次的明细 |
 | 2025 Q4 华东因质量问题退款金额 | 6,980.97 元 | 按下单日取订单，再限定 `refunds.reason` |
 | 2025 年 10 月华东按工单创建日看工单数 | 126 单 | 用 `support_tickets.created_at`，改用下单日得到 135 单 |
+| 2025 年华东[复购用户贡献的净 GMV](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X14) | 1,263,040.90 元 | 先按买家分组，用 `HAVING COUNT(*) >= 2` 筛出年内至少有两笔有效订单的买家，再汇总他们全年的净额，含年内第一单 |
+| 2025 年华东[退款金额超过 300 元的订单数](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X17) | 467 单 | [阈值解析](../backend/agent/predicates.py)将字段、运算符和单位分别校验。逐笔把金额转成分，严格大于 30,000 分才计数 |
+| 2025 年 12 月华东[新注册用户的实付 GMV](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X18) | 65,696.11 元 | `users.signup_date` 与 `orders.order_date` 都要落在 12 月，按订单汇总实付 |
 
-当前引擎只执行可以完整保留的条件。比如「除广告渠道外」「未退款的订单数」和「高价值客户的退款率」会提示澄清。若把排除关系丢掉或者把客户数量当比率，就算 SQL 语法完全正确也会答错。
+### 为什么会要求澄清
+
+本地引擎遇到暂时无法表达的条件会提示澄清，例如「除广告渠道外」「未退款的订单数」和「高价值客户的退款率」。若把排除关系丢掉或者把客户数量当比率，就算 SQL 语法完全正确也会答错。
 
 [观察期检查](../backend/analysis/summary.py) 对接近截止日的订单标明仍可能补录退款。履约天数来自仿真器生成的最终配送时长，不能用来断言截至 12 月 31 日已经签收。次月留存最多只观察到 2025 年 11 月注册的人群，跨入 12 月的不完整季度不会计算季度涨跌。
 
@@ -310,6 +322,21 @@ print([(m.id, m.score) for m in bound.evidence])
 [按月同比示例](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X01) 只展示 2025 年的 12 个月，但 SQL 的内部聚合从 2024-01-01 开始。[跨期比较](../backend/agent/comparison.py) 会把月份、季度或年份转成连续整数。月度同比要求两个编号相差 12，季度同比相差 4，环比相差 1。按编号做左连接后再筛出用户要求的展示区间。这样即使中间缺整月，前一条有数据的记录也不会被误当上个月。
 
 分析器用受限算术重新核对日期配对和变动值。若 2025 年 12 月净 GMV 为 137,222.79 元，对照 2024 年 12 月的 166,094.54 元，变化率为 −17.38%。[退款率](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X02)直接相减，35.34% 与 5.21% 相差 30.13 个百分点。缺失基期使用 SQL `NULL`，表格显示为「—」。金额基数为零时不计算相对增幅。查询计划、历史读取和当前期过滤都在同一条审批 SQL 里，详见 [跨期回归测试](../tests/test_period_comparison.py)。
+
+### 改几个字，为什么增幅变了
+
+**基期就是用来比较的那段时间。** 固定 2025 年华东净 GMV，在本机试着只改问法的最后几个字。
+
+| 本期 | 问法 | 实际基期 | 基期净额 → 本期净额 | 变化率 |
+|---|---|---|---|---:|
+| Q4 | [环比](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=A01) | Q3 | 458,087.80 → 382,137.53 元 | −16.58% |
+| Q4 | [相比 Q2](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X11) | Q2 | 458,782.51 → 382,137.53 元 | −16.71% |
+| 11 月 15–30 日 | [对比上月同期](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X12) | 10 月 15–30 日 | 55,489.60 → 75,025.74 元 | +35.21% |
+| 11 月 15–30 日 | 环比 | 10 月 30 日至 11 月 14 日 | 63,735.50 → 75,025.74 元 | +17.71% |
+
+后两行都比较 16 天。「上月同期」对齐日历上的日期，「环比」在这里取紧挨本期的前 16 天。[日期解析器](../backend/agent/calendar_pairs.py)将指定的基期保存为一对起止日期。上月缺少对应日期，或问题同时要求「Q4 环比 Q2」时，系统会请求澄清。
+
+在 X11 的「逐月拆解」中，SQL 用 `OR` 连接两段日期条件，只查询 4–6 月和 10–12 月。[时间轴组件](../frontend/src/ask/timeline.ts)在 6 月与 10 月之间断开折线。切到表格或下载 CSV，仍只有 6 行数据。X12 同理应有 32 行。[浏览器测试](../frontend/e2e/period-pairs.spec.ts)同时核对断点、日期与导出行数。
 
 ### 找到能连起来的表
 
@@ -412,7 +439,7 @@ print(calculate(formula, current=382137.53, previous=0))          # None
 
 - 两个完整自然月或完整季度按月拆解。对不满整月边界的滚动查询，两段各不超过 92 天时按日展示。数仓的订单日历保留筛选后没有订单的日期，支付单数和净额显示为 0，退款率留空。
 - 更长的滚动窗口按月汇总。交界月分成两段并标注实际起止日，避免同一根柱混入两期订单。含不完整月份时，系统不直接用总额给月份排名。
-- [仿真生成器](../backend/warehouse/generator.py)中，延迟订单最多 7 天后出现退款，其余订单的配送最多 7 天、退货登记还可再延后 4 天。因此，末期订单最长需观察 11 天。若本期全部订单都还未走完这个窗口，界面会提示核对后续结算。该上限只适用于这里的仿真规则。
+- [仿真生成器](../backend/warehouse/generator.py)把超过 7 天送达定义为延迟，延迟订单的退款最晚在下单后 7 天记入。其余订单可在送达后 4 天内退款。[归因分析](../backend/analysis/attribution.py)按规则上限保守预留 7 + 4 = 11 天。若本期所有订单都不足 11 天，界面会提示复核。当前生成器实际给未延迟订单抽取的配送时长为 1–5 天，所以[普通汇总](../backend/analysis/summary.py)按 5 + 4 = 9 天检查末期退款。两项设置都只适用于这套仿真数据。
 
 [验证逐日对账、跨年、闰日和错误前提](../tests/test_rolling_attribution.py)
 
@@ -533,5 +560,16 @@ with TemporaryDirectory() as directory:
 | 纠偏后换地区却得到旧答案 | 检查 [`_context`](../backend/agent/engine.py)、`memories[].used`、`model` 和最终 SQL 中的过滤条件 |
 
 最后一条命令在临时目录重新运行[离线评测](../backend/eval/run_dataops_eval.py)，核对已提交的结果和报告，不改写它们。读[评测与红队报告](EVAL_AND_REDTEAM_REPORT.md)时，先看题集、比较组和分母，再看准确率。[评分器](../backend/eval/scoring.py) 将实际查询结果与独立参考 SQL 的结果逐项比较。故障注入、红队拦截与业务答题分开看。`prompt_tokens` 和 `full_tokens` 来自[本地估算](../backend/agent/grounding.py)，不能代替服务商计费记录。
+
+### 用 60 个日常问题检查修复是否有效
+
+先运行第一条命令，复核第 37 题「仅含 AX-17」的首轮答复、本轮答复和独立参考。再运行第二条命令，核对整份[经营问数回归记录](BUSINESS_REGRESSION.md)。两条命令都不会改写报告。
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.eval.field_regression --case 37
+.\.venv\Scripts\python.exe -m backend.eval.field_regression --check
+```
+
+[执行脚本](../backend/eval/field_regression.py)先校验题集和首轮记录的文件摘要，再用种子 42 创建临时数仓，关闭记忆并在本地运行。[独立参考实现](../backend/eval/field_reference.py)读取事实表，用 Python 重算客群、日期和金额。例如第 37 题直接检查每笔订单的商品编码集合是否只有 `AX-17`，可交叉核对规划器的 `NOT EXISTS`。开发者已经根据这批问题调整过规则，澄清单列，结果只用于检查回归，不计入 50 题主评测或检索保留集。
 
 这套工程展示了在合成数据上如何解释和复查一次分析。面试时最有说服力的演示，是现场把华东改成华南、把环比改成同比，打开 SQL 说明哪些筛选应变化、哪些指标定义应保持。接入真实企业数据前，还需要落实身份认证、租户和行级权限、敏感聚合保护及独立的审批与审计存储。
