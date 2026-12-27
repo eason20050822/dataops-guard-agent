@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend.agent.engine import Agent
+from backend.api.limits import LimitBody
 from backend.config import Settings
 from backend.guardrails import GuardViolation
 from backend.llm import LLMClient
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
         allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
     )
+    app.add_middleware(LimitBody)
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"]
     )

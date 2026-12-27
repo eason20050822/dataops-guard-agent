@@ -105,6 +105,8 @@ class Agent:
             raise ValueError("请补充更正后的 SQL 或口径说明。")
         try:
             safe = guard_sql(sql)
+            if result.model == "cohort-analysis" and safe != result.sql:
+                raise ValueError("归因查询需与所有下钻保持一致，请保留原 SQL 并修改口径备注。")
             rows = execute_readonly(self.warehouse, safe)
             if not rows or not any(value is not None for row in rows for value in row.values()):
                 raise ValueError("修订查询未得到数据，未写入记忆。")
