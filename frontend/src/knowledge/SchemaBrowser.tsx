@@ -89,6 +89,15 @@ export function SchemaBrowser({ tables, table, onSelect }: Props) {
     )
   }
   const neighbors = links.filter((key) => key.from === active.name || key.to === active.name)
+  function focusDetails() {
+    details.current?.focus({ preventScroll: true })
+    details.current?.scrollIntoView({ block: 'start', inline: 'nearest' })
+  }
+  function followReference(name: string) {
+    onSelect(name)
+    // The old foreign key may disappear entirely in the destination table.
+    requestAnimationFrame(focusDetails)
+  }
   return (
     <div className="kn-schema">
       <section className="kn-map-panel surface">
@@ -115,14 +124,7 @@ export function SchemaBrowser({ tables, table, onSelect }: Props) {
             <ShieldCheck size={15} aria-hidden />
             仅展示公开字段
           </span>
-          <button
-            className="kn-link kn-goto"
-            type="button"
-            onClick={() => {
-              details.current?.focus({ preventScroll: true })
-              details.current?.scrollIntoView({ block: 'start' })
-            }}
-          >
+          <button className="kn-link kn-goto" type="button" onClick={focusDetails}>
             查看{active.label}表详情
             <ArrowDown size={14} aria-hidden />
           </button>
@@ -160,7 +162,7 @@ export function SchemaBrowser({ tables, table, onSelect }: Props) {
                   type="button"
                   className="kn-join"
                   key={from + '.' + column}
-                  onClick={() => onSelect(active.name === to ? from : to)}
+                  onClick={() => followReference(active.name === to ? from : to)}
                   title={'查看' + (active.name === to ? from : to) + '表'}
                 >
                   <code>
@@ -176,7 +178,7 @@ export function SchemaBrowser({ tables, table, onSelect }: Props) {
           )}
         </header>
         {view === 'columns' ? (
-          <Columns active={active} onSelect={onSelect} />
+          <Columns active={active} onSelect={followReference} />
         ) : (
           <Samples active={active} />
         )}

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useState } from 'react'
+import { type Ref, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import {
   Area,
   Bar,
@@ -406,33 +406,58 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
   )
 }
 
+export interface VisualizationHandle {
+  focusView: () => void
+}
+
 export default function Visualization({
+  ref,
   sets,
   selected,
   onSelect,
 }: {
+  ref: Ref<VisualizationHandle>
   sets: EvidenceView[]
   selected: number
   onSelect: (index: number) => void
 }) {
   const item = sets[selected] || sets[0]
+  const panel = useRef<HTMLElement>(null)
+  const picker = useRef<HTMLSelectElement>(null)
   const [display, setDisplay] = useState<'chart' | 'table'>('chart')
   const [wide, setWide] = useState(false)
   // Keep the selector mounted so a keyboard user can move through multiple views.
   useLayoutEffect(() => setDisplay('chart'), [selected])
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusView() {
+        const chart = panel.current
+        const control = picker.current
+        if (!chart || !control) return
+        setDisplay('chart')
+        control.focus({ preventScroll: true })
+        // When zoomed, a chart can exceed the viewport. Keep its controls in view.
+        const block = chart.offsetHeight > window.innerHeight ? 'start' : 'nearest'
+        chart.scrollIntoView({ block, inline: 'nearest' })
+      },
+    }),
+    [],
+  )
   const noChart = item.chart.type === 'table'
   const showTable = display === 'table' || noChart
   const trend = item.title === '逐月拆解' || item.title === '逐日拆解'
   const title = trend ? 'GMV 与退款趋势' : displayName(item.chart.title || item.title)
   const partial = trend && item.rows.some((r) => String(r['月份']).includes(' 至 '))
   const tools = (
-    <div className="viz-tools">
+    <>
       {!noChart && (
         <div className="viz-switch">
           <button
             type="button"
             className={!showTable ? 'current' : ''}
             aria-label="图表视图"
+            aria-pressed={!showTable}
             title="图表视图"
             onClick={() => setDisplay('chart')}
           >
@@ -442,6 +467,7 @@ export default function Visualization({
             type="button"
             className={showTable ? 'current' : ''}
             aria-label="表格视图"
+            aria-pressed={showTable}
             title="表格视图"
             onClick={() => setDisplay('table')}
           >
@@ -458,17 +484,7 @@ export default function Visualization({
       >
         <ArrowDownToLine size={16} />
       </button>
-      {!wide && (
-        <button
-          className="icon-btn"
-          title="放大查看"
-          aria-label="放大查看"
-          onClick={() => setWide(true)}
-        >
-          <Maximize2 size={15} />
-        </button>
-      )}
-    </div>
+    </>
   )
   const plot = showTable ? (
     <DataGrid key={item.title} rows={item.rows} />
@@ -480,12 +496,13 @@ export default function Visualization({
     <Plot key={item.title} config={item.chart} rows={item.rows} />
   )
   return (
-    <section className="surface visualization" aria-label="数据可视化">
+    <section ref={panel} className="surface visualization" aria-label="数据可视化">
       <div className="viz-head">
         <h2>{title}</h2>
         {sets.length > 1 && (
           <label className="viz-select">
             <select
+              ref={picker}
               aria-label="切换分析维度"
               value={selected}
               onChange={(e) => onSelect(+e.target.value)}
@@ -499,13 +516,28 @@ export default function Visualization({
             <ChevronDown size={12} />
           </label>
         )}
-        {tools}
+        <div className="viz-tools">
+          {tools}
+          {/* The original trigger must stay mounted for native dialog focus restoration. */}
+          <button
+            type="button"
+            className="icon-btn"
+            title="放大查看"
+            aria-label="放大查看"
+            aria-haspopup="dialog"
+            onClick={() => setWide(true)}
+          >
+            <Maximize2 size={15} />
+          </button>
+        </div>
       </div>
       <div className="viz-content">{!wide && plot}</div>
       {item.insight && (!trend || partial) && <div className="viz-caption">{item.insight}</div>}
       {wide && (
         <Modal title={title} wide onClose={() => setWide(false)}>
-          <div className="wide-tools">{tools}</div>
+          <div className="wide-tools">
+            <div className="viz-tools">{tools}</div>
+          </div>
           <div className="viz-large">{plot}</div>
           {item.insight && <p>{item.insight}</p>}
         </Modal>

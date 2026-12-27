@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -21,7 +21,7 @@ import type { BatchComparison, Experience, FeedbackFn, Indicator, Metric, Run } 
 import { displayName, numeric, valueOf } from '../format'
 import { source } from '../client'
 import Modal from '../Modal'
-import Visualization, { Spark } from './Visualization'
+import Visualization, { Spark, type VisualizationHandle } from './Visualization'
 import Evidence from './Evidence'
 import { evidenceViews, type EvidenceView } from './Reconciliation'
 
@@ -141,13 +141,8 @@ function Summary({
   const bridgeIndex = views.findIndex((v) => v.bridge)
   const peerIndex = views.findIndex((v) => v.peer)
   function openView(index: number) {
-    choose(index)
     setShow(false)
-    if (window.matchMedia('(max-width: 880px)').matches) {
-      requestAnimationFrame(() =>
-        document.querySelector('.result-pair .visualization')?.scrollIntoView({ block: 'center' }),
-      )
-    }
+    choose(index)
   }
   const reason = run.drills.findIndex((d) => d.title === '退款原因')
   const batch = run.drills.findIndex((d) => d.title === '批次与商品')
@@ -298,6 +293,12 @@ export default function Results({
   const [selected, setSelected] = useState(
     initial >= 0 && run.metric_id === 'net_gmv' ? initial + 1 : 0,
   )
+  const visualization = useRef<VisualizationHandle>(null)
+  function inspect(index: number) {
+    setSelected(index)
+    // The closing dialog restores its trigger first. Then focus the requested view.
+    requestAnimationFrame(() => visualization.current?.focusView())
+  }
   const [justBound, setJustBound] = useState(false)
   const saved = memories.find((m) => m.question === run.question)
   const views = useMemo(() => evidenceViews(run), [run])
@@ -374,8 +375,13 @@ export default function Results({
             </div>
           )}
           <div className="result-pair">
-            <Visualization sets={views} selected={selected} onSelect={setSelected} />
-            <Summary run={run} views={views} choose={setSelected} />
+            <Visualization
+              ref={visualization}
+              sets={views}
+              selected={selected}
+              onSelect={setSelected}
+            />
+            <Summary run={run} views={views} choose={inspect} />
           </div>
           {run.truncated && <div className="tag">已到 200 行上限，请收窄范围后核对。</div>}
         </>
