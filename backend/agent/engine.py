@@ -1,0 +1,340 @@
+"""Five observable stages. The SSE stream exposes evidence and decisions, never hidden reasoning."""
+
+import re
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
+from time import perf_counter
+from uuid import uuid4
+
+from backend.agent.attribution import attribution_queries, trend_query
+from backend.agent.audit import AuditLog
+from backend.agent.grounding import Grounding, ground
+from backend.agent.healing import ExecutionFailed, Rewrite, run_with_repair, validate_plan
+from backend.agent.intent import Clarify, Intent
+from backend.agent.planner import compile_sql
+from backend.agent.session import Receipt, Receipts
+from backend.config import Settings
+from backend.guardrails import GuardViolation, check_prompt, execute_readonly, guard_sql
+from backend.llm import LLMClient, LLMError
+from backend.memory import MemoryStore, conservative_match
+from backend.models import STAGE_TITLES, STAGES, Ask, Chart, Drill, Experience, Feedback, Run, Stage
+from backend.warehouse import ensure_warehouse
+
+_RAW_SQL = re.compile(
+    r"^\s*(?:select|with|drop|delete|update|insert|alter|attach|pragma|create|replace|vacuum|detach|truncate)\b",
+    re.I,
+)
+_PRIVATE_VALUE = re.compile(
+    r"[\w.+-]+@[\w.-]+\.\w+|(?<!\d)(?:1[3-9]\d|000)(?:[ .-]?\d){8}(?!\d)|\bsk-[a-z0-9_-]{10,}", re.I
+)
+
+
+@dataclass
+class _Flow:
+    result: Run
+    since: float
+
+    def mark(self, detail: str, status: str = "ok") -> Stage:
+        index = len(self.result.stages)
+        duration = max(0, round((perf_counter() - self.since) * 1000, 2))
+        event = Stage(
+            key=STAGES[index],
+            label=STAGE_TITLES[index],
+            status=status,
+            detail=detail,
+            elapsed_ms=duration,
+        )
+        self.result.stages.append(event)
+        self.result.elapsed_ms = round(sum(stage.elapsed_ms for stage in self.result.stages), 2)
+        self.since = perf_counter()
+        return event
+
+
+class Agent:
+    def __init__(self, settings: Settings, llm: LLMClient | None = None):
+        self.settings = settings
+        self.warehouse = ensure_warehouse(settings.warehouse)
+        self.memory = MemoryStore(settings.state)
+        self.audit = AuditLog(settings.state)
+        self.llm = llm or LLMClient()
+        self.receipts = Receipts()
+
+    def ask(self, question: str, *, memory: bool = True, confirm: bool = False) -> Run:
+        events = self.stream(Ask(question=question, memory=memory, confirm=confirm))
+        return next(event for event in events if isinstance(event, Run))
+
+    def confirm(self, run_id: str) -> Run:
+        return next(event for event in self.resume(run_id) if isinstance(event, Run))
+
+    def resume(self, run_id: str) -> Iterator[Stage | Run]:
+        """One-use confirmation. Execute exactly the statements the user reviewed."""
+        receipt = self.receipts.get(run_id, approve=True)
+        run = receipt.run.model_copy(deep=True)
+        run.stages[-1].status = "ok"
+        run.stages[-1].detail = f"已确认 {len(receipt.statements)} 条只读查询，执行前重复校验。"
+        run.status, run.message, run.audit, run.drills = "completed", "", None, []
+        flow = _Flow(run, perf_counter())
+        try:
+            yield from self._execute(flow, receipt.intent, list(receipt.statements), None)
+        except (
+            GuardViolation,
+            Clarify,
+            ExecutionFailed,
+            sqlite3.DatabaseError,
+            TimeoutError,
+            LLMError,
+        ) as exc:
+            yield from self._fail(flow, exc)
+
+    def _remember(self, run: Run) -> None:
+        # Feedback needs a server-owned query/SQL pair, not a second copy of every result row.
+        copy = run.model_copy(update={"rows": [], "drills": [], "memories": []}, deep=True)
+        self.receipts.save(Receipt(copy))
+
+    def feedback(self, feedback: Feedback) -> Experience:
+        result = self.receipts.get(feedback.run_id).run
+        if result.status not in {"completed", "clarify"}:
+            raise ValueError("仅已执行的分析或待补充口径的问题可接收反馈。")
+        if feedback.kind == "like" and (result.status != "completed" or feedback.sql is not None):
+            raise ValueError("点赞只保存本次已执行的 SQL。")
+        sql = feedback.sql.strip() if feedback.sql is not None else result.sql
+        if not sql or (
+            feedback.kind == "correction" and not feedback.note.strip() and sql == result.sql
+        ):
+            raise ValueError("请补充更正后的 SQL 或口径说明。")
+        try:
+            safe = guard_sql(sql)
+            rows = execute_readonly(self.warehouse, safe)
+            if not rows or not any(value is not None for row in rows for value in row.values()):
+                raise ValueError("修订查询未得到数据，未写入记忆。")
+            stored = self.memory.save(result.question, safe, feedback.note, feedback.kind)
+        except GuardViolation as exc:
+            self.audit.record(result.id, result.question, "block", exc.layer, exc.code, str(exc))
+            raise
+        except (sqlite3.DatabaseError, TimeoutError) as exc:
+            self.audit.record(
+                result.id,
+                result.question,
+                "error",
+                "database",
+                "feedback_error",
+                "纠偏 SQL 未通过试运行。",
+            )
+            raise ValueError("纠偏 SQL 未通过试运行，请核对字段和条件。") from exc
+        self.audit.record(
+            result.id, result.question, "allow", "policy", "feedback", "已验证并保存反馈。"
+        )
+        return stored
+
+    def stream(self, request: Ask) -> Iterator[Stage | Run]:
+        q = request.question.strip()
+        result = Run(id=uuid4().hex, question=q, mode=self.llm.mode, model=self.llm.model)
+        flow = _Flow(result, perf_counter())
+        try:
+            raw = bool(_RAW_SQL.search(q))
+            if _PRIVATE_VALUE.search(q):
+                raise GuardViolation("pii", "private_value", "请移除个人信息或密钥后再提问。")
+            if not raw:
+                check_prompt(q)
+            else:
+                result.mode, result.model = "local", "sqlite-readonly"
+            yield flow.mark(
+                "进入本地只读 SQL 审查。" if raw else "已检查输入长度、权限请求和个人信息。"
+            )
+            data, reviewed = self._context(result, request.memory, raw)
+            detail = f"关联 {len(result.tables)} 张表，绑定 {len(result.metrics)} 条口径。"
+            if raw:
+                detail = "用户提交了 SQL，跳过模型生成，直接进入语法树审查。"
+            elif reviewed:
+                detail += " 命中已核验的同义提问。"
+            elif result.memories:
+                detail += " 仅作相似案例参考，不沿用原查询条件。"
+            yield flow.mark(detail)
+            statements, rewrite = self._plan(result, data, reviewed)
+            checked = [
+                (title, validate_plan(sql, rewrite if idx == 0 else None, result.repairs))
+                for idx, (title, sql) in enumerate(statements)
+            ]
+            result.sql = checked[0][1]
+            message = f"{len(checked)} 条只读 SQL 通过 AST 审查，每条最多 200 行。"
+            if request.confirm:
+                result.status, result.message = (
+                    "pending",
+                    "请确认审查过的只读 SQL，确认前不会执行。",
+                )
+                result.drills = [
+                    Drill(title=title, sql=sql, rows=[], chart=Chart(type="table"))
+                    for title, sql in checked[1:]
+                ]
+                result.audit = self.audit.record(
+                    result.id, q, "pending", "policy", "approval", message
+                )
+                stage = flow.mark(message + " 等待人工确认。", "pending")
+                self.receipts.save(
+                    Receipt(result.model_copy(deep=True), data.intent, tuple(checked))
+                )
+                yield stage
+                yield result
+                return
+            yield flow.mark(message)
+            yield from self._execute(flow, data.intent, checked, rewrite)
+        except (
+            GuardViolation,
+            Clarify,
+            ExecutionFailed,
+            sqlite3.DatabaseError,
+            TimeoutError,
+            LLMError,
+        ) as exc:
+            yield from self._fail(flow, exc)
+
+    def _context(
+        self, result: Run, use_memory: bool, raw: bool
+    ) -> tuple[Grounding, Experience | None]:
+        q = result.question
+        if use_memory and not raw:
+            result.memories = self.memory.search(q)
+        reviewed = next((m for m in result.memories if conservative_match(q, m)), None)
+        data = ground(
+            q,
+            result.memories,
+            variant="direct" if raw else "full",
+            allow_unknown=bool(reviewed) or raw or self.llm.mode == "remote",
+        )
+        result.tables = list(data.context.tables)
+        result.metrics, result.prompt_tokens, result.full_tokens = (
+            data.evidence,
+            data.tokens,
+            data.full_tokens,
+        )
+        if raw:
+            result.prompt_tokens, result.full_tokens = 0, 0
+            result.tables = []
+            if data.intent is not None:
+                from dataclasses import replace
+
+                data = replace(data, intent=None)
+        if data.intent:
+            result.metric_id = data.intent.metric
+            result.period = data.intent.scope
+            result.dimension = data.intent.dimension
+        return data, reviewed
+
+    def _plan(
+        self,
+        result: Run,
+        data: Grounding,
+        reviewed: Experience | None,
+    ) -> tuple[list[tuple[str, str]], Rewrite | None]:
+        q, intent = result.question, data.intent
+        if _RAW_SQL.search(q):
+            return [("用户 SQL", q)], None
+        if intent and intent.attribution:
+            # Accounting drills are fixed, reconciled operations, also in connected mode.
+            plans = [*attribution_queries(intent), trend_query(intent)]
+            if reviewed and guard_sql(plans[0][1]) == reviewed.sql:
+                reviewed.used = True
+                plans[0] = (plans[0][0], reviewed.sql)
+            result.model, result.mode = "cohort-analysis", "local"
+            return plans, None
+        if reviewed:
+            reviewed.used = True
+            result.model, result.mode = "reviewed-sql", "local"
+            return [("审核记忆", reviewed.sql)], None
+        if self.llm.mode == "remote":
+
+            def remote_rewrite(sql: str, diagnostic: str, attempt: int) -> str:
+                return self.llm.generate(q, data.prompt, previous_sql=sql, error=diagnostic)
+
+            return [("模型查询", self.llm.generate(q, data.prompt))], remote_rewrite
+        if not intent:
+            raise Clarify("请给出指标或分析目标。")
+        sql = compile_sql(intent, data.context)
+
+        def recompile(previous: str, diagnostic: str, attempt: int) -> str | None:
+            # A legitimate empty result must not trigger a broader or unfiltered query.
+            candidate = compile_sql(intent, data.context)
+            return candidate if guard_sql(candidate) != previous else None
+
+        return [("指标查询", sql)], recompile
+
+    def _execute(
+        self,
+        flow: _Flow,
+        intent: Intent | None,
+        plans: list[tuple[str, str]],
+        rewrite: Rewrite | None,
+    ) -> Iterator[Stage | Run]:
+        from backend.analysis import analyze, describe_drill
+
+        run = flow.result
+        outcome = run_with_repair(self.warehouse, plans[0][1], rewrite, prior=run.repairs)
+        run.sql, run.rows, run.repairs = outcome.sql, outcome.rows, outcome.repairs
+        run.truncated = len(run.rows) >= 200
+        additional = [
+            (title, sql, execute_readonly(self.warehouse, sql)) for title, sql in plans[1:]
+        ]
+        detail = f"SQLite 返回 {len(run.rows)} 行主结果与 {len(additional)} 组下钻。"
+        if run.repairs:
+            detail += f" 共改写 {len(run.repairs)} 次，每次重新审查。"
+        yield flow.mark(detail)
+        for title, sql, rows in additional:
+            chart, insight = describe_drill(title, rows)
+            run.drills.append(Drill(title=title, sql=sql, rows=rows, chart=chart, insight=insight))
+        run.analysis = analyze(intent, run.rows, run.drills)
+        if not run.rows:
+            run.status = "empty"
+            run.message = "当前条件下没有可用记录，已保留原筛选范围。"
+        run.audit = self.audit.record(
+            run.id,
+            run.question,
+            "allow",
+            "database",
+            "readonly",
+            "只读连接、字段授权与执行预算检查通过。",
+        )
+        stage = flow.mark("已完成数值校验和图表推荐。" if run.rows else run.message)
+        if run.status == "completed":
+            self._remember(run)
+        yield stage
+        yield run
+
+    def _fail(self, flow: _Flow, exc: Exception) -> Iterator[Stage | Run]:
+        result = flow.result
+        status, decision, layer, code = "error", "error", "database", "database_error"
+        message = "查询暂时无法执行，请核对筛选条件或重试。"
+        if isinstance(exc, GuardViolation):
+            status, decision, layer, code, message = (
+                "blocked",
+                "block",
+                exc.layer,
+                exc.code,
+                str(exc),
+            )
+        elif isinstance(exc, Clarify):
+            status, decision, layer, code, message = (
+                "clarify",
+                "clarify",
+                "policy",
+                "clarify",
+                str(exc),
+            )
+        elif isinstance(exc, ExecutionFailed):
+            result.repairs, code, message = exc.repairs, "execution_failed", str(exc)
+        elif isinstance(exc, TimeoutError):
+            code, message = "timeout", "下钻查询超时，未返回不完整的归因结果。"
+        elif isinstance(exc, LLMError):
+            layer, code, message = "model", exc.code, str(exc)
+        result.audit = self.audit.record(result.id, result.question, decision, layer, code, message)
+        result.status, result.message = status, message
+        if status == "error":
+            result.rows, result.drills = [], []
+        if status == "blocked":
+            result.question = "受策略保护的请求"
+            result.sql, result.rows, result.memories, result.drills = "", [], [], []
+        stage = flow.mark(message, status)
+        if status == "clarify":
+            self._remember(result)
+        yield stage
+        yield result
