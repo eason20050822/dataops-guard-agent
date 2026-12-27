@@ -245,45 +245,106 @@ def _grouped(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
     )
 
 
-def _aligned_trend(i: Intent, rows: list[Row], columns: list[str]) -> Analysis:
+def _valid_alignment(i: Intent, rows: list[Row], columns: list[str], how: str) -> bool:
     """Check SQL period pairs and recompute every displayed change in the numeric sandbox."""
     group, metric, period, base, change_column = columns
     if (
         group not in {"月份", "季度", "年份"}
         or group != i.dimension
         or metric not in UNITS
-        or i.comparison not in {"同比", "环比"}
-        or period != "基期"
+        or how not in {"同比", "环比"}
+        or period != (how + "基期" if i.comparison == "同比和环比" else "基期")
     ):
-        return fallback(rows)
-    expected_base = ("同期" if i.comparison == "同比" else "上期") + metric
-    expected_change = i.comparison + ("变化(百分点)" if UNITS[metric] == "%" else "变化率")
+        return False
+    expected_base = ("同期" if how == "同比" else "上期") + metric
+    expected_change = how + ("变化(百分点)" if UNITS[metric] == "%" else "变化率")
     if base != expected_base or change_column != expected_change:
-        return fallback(rows)
+        return False
     last = ""
     partial = _partial_periods(i, group)
     for row in rows:
         current = row[group]
         if not isinstance(current, str) or current <= last or not is_number(row[metric]):
-            return fallback(rows)
+            return False
         last = current
-        target = _prior(current, group, i.comparison)
+        target = _prior(current, group, how)
         if not target:
-            return fallback(rows)
+            return False
         if row[period] is None:
             if row[base] is not None or row[change_column] is not None:
-                return fallback(rows)
+                return False
             continue
         if row[period] != target or current in partial or not is_number(row[base]):
-            return fallback(rows)
-        check = indicator(metric, row[metric], row[base], target, i.comparison)
+            return False
+        check = indicator(metric, row[metric], row[base], target, how)
         reported = row[change_column]
         if check.delta is None:
             if reported is not None:
-                return fallback(rows)
+                return False
         elif not is_number(reported) or abs(reported - check.delta) > 0.011:
-            return fallback(rows)
+            return False
+    return True
+
+
+def _aligned_trend(i: Intent, rows: list[Row], columns: list[str]) -> Analysis:
+    if not _valid_alignment(i, rows, columns, i.comparison):
+        return fallback(rows)
+    group, metric, _, base, _ = columns
     return _observation(i, _trend(i, rows, group, metric, base))
+
+
+def _dual_trend(i: Intent, rows: list[Row], columns: list[str]) -> Analysis:
+    """Two separate calendar joins. Recheck both dates, measures and deltas."""
+    if (
+        len(columns) != 8
+        or i.dimension not in {"月份", "季度"}
+        or any(list(row) != columns for row in rows)
+        or not _valid_alignment(i, rows, columns[:5], "同比")
+        or not _valid_alignment(i, rows, columns[:2] + columns[5:], "环比")
+    ):
+        return fallback(rows)
+    group, metric = columns[:2]
+    if i.metric in EXPRESSIONS and EXPRESSIONS[i.metric][1] != metric:
+        return fallback(rows)
+    latest = rows[-1]
+    unit = UNITS[metric]
+    when = latest[group]
+    if when in _partial_periods(i, group):
+        when += "（部分时段）"
+    value = latest[metric]
+    cards = [Indicator(label=metric, value=value, unit=unit, hint=when)]
+    summary = f"{when} 的{metric}为 {display(value, unit)}。"
+    series = [metric]
+    for how, prefix in (("同比", "同期"), ("环比", "上期")):
+        label = prefix + metric
+        prior = latest[how + "基期"]
+        base = latest[label]
+        if any(is_number(row[label]) for row in rows):
+            series.append(label)
+        kpi = indicator(metric, value, base, prior or "", how)
+        hint = f"{prior} · {display(base, unit)}" if is_number(base) else "缺少完整基期"
+        cards.append(Indicator(label=how + "变化", value=kpi.delta, unit=kpi.delta_unit, hint=hint))
+        if kpi.delta is None:
+            summary += f"{how}缺少完整或有效的基数。"
+        else:
+            summary += f"{prior} 为 {display(base, unit)}{change(kpi, how)}。"
+    return _observation(
+        i,
+        Analysis(
+            chart=Chart(
+                type="line" if len(rows) > 1 else "bar",
+                x=group,
+                series=series,
+                unit=unit,
+                title=f"{metric} · 同比与环比",
+            ),
+            summary=summary,
+            indicators=cards,
+            caveat="同比对照上年同一自然期，环比对照紧邻的上一自然期，缺失的参考值保留为空。"
+            + ("比例变化按百分点计算。" if unit == "%" else "增幅使用正的基期值作分母。"),
+            actions=[_ADVICE.get(metric, "先检查同一时期的季节性，再检查相邻期间的变化。")],
+        ),
+    )
 
 
 def _parallel(i: Intent, rows: list[Row]) -> Analysis:
@@ -366,6 +427,8 @@ def summarize(i: Intent, rows: list[Row]) -> Analysis:
     if i.series:
         return _parallel(i, rows)
     columns = list(rows[0])
+    if i.comparison == "同比和环比":
+        return _dual_trend(i, rows, columns)
     if len(columns) not in (1, 2, 5) or any(list(row) != columns for row in rows):
         return fallback(rows)
     if len(columns) == 5:

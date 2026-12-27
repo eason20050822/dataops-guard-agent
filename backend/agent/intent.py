@@ -396,8 +396,17 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
             "贡献度",
         )
     )
-    if "同比" in q and "环比" in q:
-        raise Clarify("同比和环比使用不同基期，请分别查看。")
+    dual = "同比" in q and "环比" in q
+    if dual and (
+        attr
+        or target
+        or equal_days
+        or q.count("同比") != 1
+        or q.count("环比") != 1
+        or not re.search(r"同比(?:和|及|与|以及|、|,)?环比|环比(?:和|及|与|以及|、|,)?同比", q)
+        or dimension not in {"", "月份", "季度"}
+    ):
+        raise Clarify("同比和环比同时查看时，请指定完整月份或季度，并移除额外分组或归因。")
     explicit_previous = bool(
         re.search(r"(?:相比|对比|较)(?:上个?季度?|上个?月|q[1-4]|第?[一二三四1-4]季度)", q)
     )
@@ -406,13 +415,19 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         if "同比" in q or "去年同期" in q
         else ("环比" if "环比" in q or attr or explicit_previous else "")
     )
+    if dual:
+        comparison = "同比和环比"
     if series and (
         attr or target or comparison or dimension not in {"日期", "月份", "季度", "年份"}
     ):
         raise Clarify("并排对照请明确按日、月、季或年展示，不同时混用归因和跨期基准。")
     if target and (metric not in EXPLAINABLE or dimension):
         raise Clarify("指定对照期支持单项订单指标，请移除额外分组。")
-    attr = attr or bool(target) or (bool(comparison) and not dimension and metric in EXPLAINABLE)
+    attr = (
+        attr
+        or bool(target)
+        or (not dual and bool(comparison) and not dimension and metric in EXPLAINABLE)
+    )
     if attr and (
         metric not in EXPLAINABLE
         or category
@@ -434,7 +449,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         raise Clarify("每次归因展示一个贡献维度，请选择区域或渠道。")
     if attr and "渠道" in dimensions and not channel:
         dimension = "渠道"
-    if comparison and not attr and dimension not in {"月份", "季度", "年份"}:
+    if comparison and not dual and not attr and dimension not in {"月份", "季度", "年份"}:
         raise Clarify("请指定按月或按季度查看同比、环比趋势。")
     has_window = re.search(
         r"20\d\d|q\d|季|月|天|日|周|星期|今年|去年|半年|二〇|二零|元旦|国庆|春节|双十|618", q
@@ -444,6 +459,14 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if attr and not has_window:
         q += "2025q4"
     start, end, period = _window(filter_window_text(measurement_text(q)), metric)
+    if dual and not dimension:
+        a, b = date.fromisoformat(start), date.fromisoformat(end)
+        if a.year == b.year and a.month == b.month:
+            dimension = "月份"
+        elif a.year == b.year and a.month % 3 == 1 and b.month == a.month + 2:
+            dimension = "季度"
+        else:
+            raise Clarify("同时查看同比和环比时，请指定一个月、一个季度，或明确按月、按季度查看。")
     if months:
         if attr or comparison or cohort or dimension in {"季度", "年份"}:
             raise Clarify("多月筛选仅支持本年单次统计或分月查看，不能与其他基期或客群定义混用。")

@@ -31,7 +31,10 @@ def _first(slot: int, width: int) -> date:
 
 def aligned_sql(i: Intent, label: str, aggregate: Callable[[Intent], str]) -> str:
     """Read only the current and needed history span, expose only requested buckets."""
-    if i.dimension not in _WIDTH or i.comparison not in {"同比", "环比"}:
+    dual = i.comparison == "同比和环比"
+    if dual and i.dimension not in {"月份", "季度"}:
+        raise Clarify("同比和环比并列查看时请按月或按季度分组。")
+    if i.dimension not in _WIDTH or i.comparison not in {"同比", "环比", "同比和环比"}:
         raise Clarify("按月、季、年分组后可以做同比或环比。")
     if i.limit != 200:
         raise Clarify("时间对比需要保留完整期间，请移除排名限制后重试。")
@@ -47,19 +50,9 @@ def aligned_sql(i: Intent, label: str, aggregate: Callable[[Intent], str]) -> st
         or last.day != monthrange(last.year, last.month)[1]
     ):
         raise Clarify("请选取完整自然月、季度或年份进行对比，避免把部分期间与整期比较。")
-    shift = 12 // width if i.comparison == "同比" else 1
+    shift = 12 // width if dual or i.comparison == "同比" else 1
     previous = max(START, _first(start - shift, width))
     source = aggregate(replace(i, comparison="", start=previous.isoformat()))
-    base_label = ("同期" if i.comparison == "同比" else "上期") + label
-    # There are no rate-like identifiers in the compiler that carry another unit.
-    if label.endswith("率"):
-        column = i.comparison + "变化(百分点)"
-        delta = "ROUND(cur.amount - ref.amount, 2)"
-    else:
-        column = i.comparison + "变化率"
-        delta = (
-            "CASE WHEN ref.amount > 0 THEN ROUND(100.0*(cur.amount-ref.amount)/ref.amount, 2) END"
-        )
     # A retention cohort's last observed registration month can truncate a
     # quarter. Keep its level but suppress the comparison to a full period.
     guard = ""
@@ -67,6 +60,26 @@ def aligned_sql(i: Intent, label: str, aggregate: Callable[[Intent], str]) -> st
         last_observed = END.replace(day=1) - timedelta(days=1)
         last_complete = _slot(last_observed, width) - int(bool(last_observed.month % width))
         guard = f" AND cur.slot <= {last_complete}"
+    # Keep both reference paths independent. A missing year does not remove
+    # a valid preceding month, and a row offset cannot skip missing periods.
+    pairs = (
+        [("同比", "ref", shift), ("环比", "prev", 1)] if dual else [(i.comparison, "ref", shift)]
+    )
+    projections = []
+    joins = []
+    for how, alias, lag in pairs:
+        base = ("同期" if how == "同比" else "上期") + label
+        ref_label = how + "基期" if dual else "基期"
+        if label.endswith("率"):
+            column = how + "变化(百分点)"
+            delta = f"ROUND(cur.amount - {alias}.amount, 2)"
+        else:
+            column = how + "变化率"
+            delta = f"CASE WHEN {alias}.amount > 0 THEN ROUND(100.0*(cur.amount-{alias}.amount)/{alias}.amount, 2) END"
+        projections.append(
+            f'{alias}.period_name AS "{ref_label}", {alias}.amount AS "{base}", {delta} AS "{column}"'
+        )
+        joins.append(f"LEFT JOIN indexed_periods {alias} ON {alias}.slot=cur.slot-{lag}{guard}")
     return f"""
         WITH grouped(period_name, amount) AS (
             {source}
@@ -74,9 +87,9 @@ def aligned_sql(i: Intent, label: str, aggregate: Callable[[Intent], str]) -> st
             SELECT period_name, amount, {_SLOT[i.dimension]} AS slot FROM grouped
         )
         SELECT cur.period_name AS "{i.dimension}", cur.amount AS "{label}",
-               ref.period_name AS "基期", ref.amount AS "{base_label}", {delta} AS "{column}"
+               {", ".join(projections)}
         FROM indexed_periods cur
-        LEFT JOIN indexed_periods ref ON ref.slot=cur.slot-{shift}{guard}
+        {" ".join(joins)}
         WHERE cur.slot BETWEEN {start} AND {end}
         ORDER BY cur.slot
     """.strip()

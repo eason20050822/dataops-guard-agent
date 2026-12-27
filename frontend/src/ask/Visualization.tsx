@@ -36,7 +36,11 @@ const seriesColors: Record<string, string> = {
   退款金额: colors[2],
 }
 const getColor = (name: string, idx: number) =>
-  /^(同期|上期)/.test(name) ? colors[3] : (seriesColors[name] ?? colors[idx % colors.length])
+  /^同期/.test(name)
+    ? colors[3]
+    : /^上期/.test(name)
+      ? colors[4]
+      : (seriesColors[name] ?? colors[idx % colors.length])
 
 export function Spark({ values, positive }: { values: (number | null)[]; positive: boolean }) {
   const id = useId().replace(/:/g, '')
@@ -104,13 +108,12 @@ function ChartTip({
 }) {
   if (!active || !payload?.length) return null
   const record = payload[0].payload
-  const comparison = Object.keys(record ?? {}).find((key) => /^(同比|环比)变化/.test(key))
-  const delta = comparison ? record?.[comparison] : undefined
+  const comparisons = Object.keys(record ?? {}).filter((key) => /^(同比|环比)变化/.test(key))
   return (
     <div className="bi-tooltip">
       <b>
         {String(record?.[axis] ?? '')}
-        {comparison && (record?.['基期'] ? ' 对照 ' + record['基期'] : ' · 无完整基期')}
+        {comparisons.length === 1 && (record?.['基期'] ? ' 对照 ' + record['基期'] : ' · 无完整基期')}
       </b>
       {payload.map((row, i) => (
         <div key={String(row.name) + i}>
@@ -119,16 +122,30 @@ function ChartTip({
           <strong>{valueOf(row.value as Scalar, unit)}</strong>
         </div>
       ))}
-      {comparison && typeof delta === 'number' && (
-        <div className="bi-tip-comparison">
-          <span>{comparison.slice(0, 2)}变化</span>
-          <strong>
-            {delta > 0 ? '+' : ''}
-            {numeric(delta, 2)}
-            {comparison.includes('百分点') ? ' 个百分点' : '%'}
-          </strong>
-        </div>
-      )}
+      {comparisons.map((comparison) => {
+        const delta = record?.[comparison]
+        const kind = comparison.slice(0, 2)
+        const reference = record?.[kind + '基期']
+        if (comparisons.length === 1 && typeof delta !== 'number') return null
+        return (
+          <div className="bi-tip-comparison" key={comparison}>
+            <span>
+              {kind}变化{reference ? ' · ' + reference : ''}
+            </span>
+            <strong>
+              {typeof delta === 'number' ? (
+                <>
+                  {delta > 0 ? '+' : ''}
+                  {numeric(delta, 2)}
+                  {comparison.includes('百分点') ? ' 个百分点' : '%'}
+                </>
+              ) : (
+                '无有效基期'
+              )}
+            </strong>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -391,7 +408,11 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
                   )
                 const props = {
                   ...common,
-                  strokeDasharray: /^(同期|上期)/.test(name) ? '6 4' : undefined,
+                  strokeDasharray: /^上期/.test(name)
+                    ? '3 4'
+                    : /^同期/.test(name)
+                      ? '6 4'
+                      : undefined,
                   stroke: color,
                   strokeWidth: i ? 2 : 2.8,
                   connectNulls: false,

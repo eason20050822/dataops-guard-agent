@@ -65,7 +65,9 @@ def _rules(i: Intent | None, hits: list[Match]) -> list[Match]:
         keys.append("new_users")
     if (i.sku or i.batch or i.category) and i.metric not in ITEMS:
         keys.append("order_grain")
-    if i.comparison and not i.attribution:
+    if i.comparison == "同比和环比":
+        keys.extend(["yoy", "mom"])
+    elif i.comparison and not i.attribution:
         keys.append("yoy" if i.comparison == "同比" else "mom")
     candidates = {match.id: match for match in hits}
     # Explicit links in the business glossary use a zero rank if the expression
@@ -125,6 +127,10 @@ def ground(
             comparison = ">=" if intent.refund_kind == "全额退款" else "<"
             prompt += f"仅统计 {intent.refund_kind}，要求 refunds.amount {comparison} orders.paid_amount。"
     if variant == "full" and intent:
+        if intent.comparison == "同比和环比":
+            prompt += (
+                "\n每个完整期间分别对齐去年的同一期和上一个自然期。缺基期留空，比例指标用百分点。"
+            )
         if intent.series:
             prompt += f"\n{intent.dimension}作为首列，每行一个时间点。将{intent.series.label}分别作为指标列，每个组单独聚合、独立计算分母，缺值显示 NULL。"
         if intent.months:

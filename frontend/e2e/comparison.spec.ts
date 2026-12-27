@@ -86,32 +86,40 @@ test('a rolling pair keeps its zero days, challenges the assumed direction and s
   await expect(panel.getByLabel('切换分析维度')).toHaveCount(0)
 })
 
-test('all supplementary replays are searchable and match their local approved runs on narrow screens', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 320, height: 850 })
-  const data = page.waitForResponse((resp) => resp.url().endsWith('/data/library.json'))
-  await page.goto('./#/ask')
-  const examples: Example[] = await (await data).json()
-  const extra = examples.filter((e) => /^X\d+$/.test(e.id))
-  expect(extra.length).toBeGreaterThanOrEqual(8)
-  for (const example of extra) {
-    await page.getByRole('button', { name: '示例问题', exact: true }).click()
-    const library = page.getByRole('dialog', { name: '示例问题库' })
-    await library.getByRole('searchbox').fill(example.id)
-    await library.locator('.example-scroll button').click()
-    await expect(page.getByRole('textbox', { name: '输入经营问题' })).toHaveValue(example.question)
-    await expect(page.locator('.bi-insights')).toBeVisible()
-    await expect(page.locator('.kpi-value').first()).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-    await page.getByRole('tab', { name: 'SQL 审计' }).click()
-    if (example.run.drills.length)
-      await page
-        .getByRole('group', { name: '查询分段' })
-        .getByRole('button', { name: '周期对比' })
-        .click()
-    const raw = page.getByRole('button', { name: '查看原文' })
-    if (await raw.isVisible()) await raw.click()
-    await expect(page.locator('pre[aria-label="SQL 代码"]')).toHaveText(example.run.sql)
-  }
-})
+for (const group of [0, 1])
+  test(
+    'supplementary replays match approved runs on narrow screens, part ' + (group + 1),
+    async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 850 })
+      const data = page.waitForResponse((resp) => resp.url().endsWith('/data/library.json'))
+      await page.goto('./#/ask')
+      const examples: Example[] = await (await data).json()
+      const extra = examples.filter((e) => /^X\d+$/.test(e.id))
+      expect(extra.map((item) => item.id)).toEqual(
+        Array.from({ length: 22 }, (_, i) => 'X' + String(i + 1).padStart(2, '0')),
+      )
+      for (const example of extra.filter((_, idx) => idx % 2 === group)) {
+        await page.getByRole('button', { name: '示例问题', exact: true }).click()
+        const library = page.getByRole('dialog', { name: '示例问题库' })
+        await library.getByRole('searchbox').fill(example.id)
+        await library.locator('.example-scroll button').click()
+        await expect(page.getByRole('textbox', { name: '输入经营问题' })).toHaveValue(
+          example.question,
+        )
+        await expect(page.locator('.bi-insights')).toBeVisible()
+        await expect(page.locator('.kpi-value').first()).toBeVisible()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          320,
+        )
+        await page.getByRole('tab', { name: 'SQL 审计' }).click()
+        if (example.run.drills.length)
+          await page
+            .getByRole('group', { name: '查询分段' })
+            .getByRole('button', { name: '周期对比' })
+            .click()
+        const raw = page.getByRole('button', { name: '查看原文' })
+        if (await raw.isVisible()) await raw.click()
+        await expect(page.locator('pre[aria-label="SQL 代码"]')).toHaveText(example.run.sql)
+      }
+    },
+  )

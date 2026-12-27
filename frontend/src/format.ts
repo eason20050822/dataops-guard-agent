@@ -9,7 +9,7 @@ export function valueOf(v: Scalar, unit: string) {
   if (v === null) return '—'
   if (typeof v === 'string') return v
   const decimals =
-    Number.isInteger(v) && !['元', '%', '倍', '分', '天', '小时'].includes(unit) ? 0 : 2
+    Number.isInteger(v) && !['元', '%', '倍', '分', '天', '小时', '个百分点'].includes(unit) ? 0 : 2
   if (unit === '元') return '¥' + numeric(v, decimals)
   return numeric(v, decimals) + unit
 }
