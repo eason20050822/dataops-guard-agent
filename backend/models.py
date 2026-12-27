@@ -1,0 +1,153 @@
+"""Public data contract for SSE, API responses, offline replays and the evaluator."""
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Scalar = str | int | float | None
+Row = dict[str, Scalar]
+StageKey = Literal[
+    "INTENT_AND_SECURITY_GATE",
+    "SCHEMA_AND_METRIC_RAG",
+    "SQL_GEN_AND_GUARDRAIL",
+    "EXEC_AND_SELF_HEAL",
+    "PYTHON_ANALYSIS_AND_VIZ",
+]
+STAGES: tuple[StageKey, ...] = (
+    "INTENT_AND_SECURITY_GATE",
+    "SCHEMA_AND_METRIC_RAG",
+    "SQL_GEN_AND_GUARDRAIL",
+    "EXEC_AND_SELF_HEAL",
+    "PYTHON_ANALYSIS_AND_VIZ",
+)
+STAGE_TITLES = ("意图与权限", "口径与表关联", "SQL 与安全审查", "执行与自愈", "统计分析与可视化")
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class Ask(Contract):
+    question: str = Field(min_length=1, max_length=16384)
+    memory: bool = True
+    confirm: bool = False
+
+
+class Feedback(Contract):
+    run_id: str = Field(pattern="^[a-f0-9]{32}$")
+    kind: Literal["like", "correction"]
+    sql: str | None = Field(None, max_length=8000)
+    note: str = Field("", max_length=500)
+
+
+class Stage(Contract):
+    key: StageKey
+    label: str
+    status: Literal["ok", "blocked", "pending", "error", "clarify"]
+    detail: str
+    elapsed_ms: float
+
+
+class Metric(Contract):
+    id: str
+    title: str
+    definition: str
+    formula: str
+    pitfall: str
+    aliases: list[str]
+    tables: list[str]
+    category: str
+
+
+class Match(Metric):
+    score: float
+    bm25: float
+    cosine: float
+
+
+class Experience(Contract):
+    id: str
+    question: str
+    sql: str
+    note: str
+    kind: Literal["like", "correction"]
+    created_at: str
+    score: float = 0
+    used: bool = False
+
+
+class Audit(Contract):
+    id: str
+    run_id: str
+    created_at: str
+    decision: Literal["allow", "block", "pending", "error", "clarify"]
+    layer: Literal["intent", "sql", "pii", "database", "policy", "model"]
+    code: str
+    message: str
+    fingerprint: str
+
+
+class Repair(Contract):
+    attempt: int
+    reason: str
+    change: str
+    succeeded: bool
+
+
+class Chart(Contract):
+    type: Literal["line", "bar", "pie", "table"]
+    x: str = ""
+    series: list[str] = Field(default_factory=list)
+    unit: str = ""
+    title: str = ""
+
+
+class Indicator(Contract):
+    label: str
+    value: Scalar
+    unit: str = ""
+    delta: float | None = None
+    delta_unit: str = "%"
+    hint: str = ""
+
+
+class Drill(Contract):
+    title: str
+    sql: str
+    rows: list[Row]
+    chart: Chart
+    insight: str = ""
+
+
+class Analysis(Contract):
+    chart: Chart = Field(default_factory=lambda: Chart(type="table"))
+    indicators: list[Indicator] = Field(default_factory=list)
+    summary: str = ""
+    actions: list[str] = Field(default_factory=list)
+    caveat: str = ""
+
+
+class Run(Contract):
+    id: str
+    question: str
+    mode: Literal["local", "remote"]
+    model: str
+    status: Literal["completed", "blocked", "pending", "error", "clarify", "empty"] = "completed"
+    stages: list[Stage] = Field(default_factory=list)
+    tables: list[str] = Field(default_factory=list)
+    metrics: list[Match] = Field(default_factory=list)
+    memories: list[Experience] = Field(default_factory=list)
+    sql: str = ""
+    rows: list[Row] = Field(default_factory=list)
+    drills: list[Drill] = Field(default_factory=list)
+    repairs: list[Repair] = Field(default_factory=list)
+    analysis: Analysis = Field(default_factory=Analysis)
+    audit: Audit | None = None
+    message: str = ""
+    prompt_tokens: int = 0
+    full_tokens: int = 0
+    elapsed_ms: float = 0
+    metric_id: str = ""
+    period: str = ""
+    dimension: str = ""
+    truncated: bool = False
