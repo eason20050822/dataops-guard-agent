@@ -1,0 +1,182 @@
+[
+  {
+    "id": "Q01",
+    "target": "paid_gmv",
+    "question": "在扣除任何售后款项之前，华南三季度一共收到顾客多少订单实付款？"
+  },
+  {
+    "id": "Q02",
+    "target": "order_count",
+    "question": "上半年支付成功的订单一共有多少笔？一张单里有几种商品都只算一笔。"
+  },
+  {
+    "id": "Q03",
+    "target": "buyers",
+    "question": "去年双十一当天，成功付款的顾客去重以后有多少人？"
+  },
+  {
+    "id": "Q04",
+    "target": "aov",
+    "question": "把十月实收的货款摊到每笔支付成功的订单，平均一单多少钱？"
+  },
+  {
+    "id": "Q05",
+    "target": "refund_amount",
+    "question": "元旦那周成交的订单到现在总共退给买家多少钱，退一部分的也加进去。"
+  },
+  {
+    "id": "Q06",
+    "target": "refund_rate",
+    "question": "十月付款的单子里，后来有退款的占几成？退一块钱也算。"
+  },
+  {
+    "id": "Q07",
+    "target": "refund_ratio",
+    "question": "华东第四季度每收进一百元货款，后来有多少元退回给了顾客？"
+  },
+  {
+    "id": "Q08",
+    "target": "full_refund_rate",
+    "question": "去年每一百笔支付成功的订单里，最终把钱全部退回的有几笔？"
+  },
+  {
+    "id": "Q09",
+    "target": "net_gmv",
+    "question": "按月看实付减去售后已退款，我们最后还剩多少销售收入？"
+  },
+  {
+    "id": "Q10",
+    "target": "valid_gmv",
+    "question": "把测试账号和整单退清的都去掉，剩下订单按原价实付汇总是多少？部分退的别减钱。"
+  },
+  {
+    "id": "Q11",
+    "target": "valid_orders",
+    "question": "去掉测试和全额退回的单子，三季度还剩多少笔成交？只退一部分的要保留。"
+  },
+  {
+    "id": "Q12",
+    "target": "valid_aov",
+    "question": "西部今年没退光的付费订单，按退款前金额算，平均每笔成交多少钱？"
+  },
+  {
+    "id": "Q13",
+    "target": "repeat_rate",
+    "question": "五月有过有效成交的买家里，同一个月又买了一单的比例有多高？"
+  },
+  {
+    "id": "Q14",
+    "target": "high_value",
+    "question": "到十月底为止，往前数九十天累计付满两千块的客户有几位？"
+  },
+  {
+    "id": "Q15",
+    "target": "new_users",
+    "question": "上个月华北有多少人第一次注册账号？还没有消费过的人也包含在内。"
+  },
+  {
+    "id": "Q16",
+    "target": "retention",
+    "question": "三月注册的这批人，到了四月仍然有付款行为的占比是多少？"
+  },
+  {
+    "id": "Q17",
+    "target": "shipping_delay",
+    "question": "七月发往西部的订单里，配送花了一周以上的有多大比例？超过七天才算。"
+  },
+  {
+    "id": "Q18",
+    "target": "avg_delivery",
+    "question": "今年各个地区配送一单平均要花几天？"
+  },
+  {
+    "id": "Q19",
+    "target": "units",
+    "question": "看看库存周转，春季各款商品分别卖出去了多少件？"
+  },
+  {
+    "id": "Q20",
+    "target": "item_gmv",
+    "question": "第四季度每个 SKU 用卖出的件数乘实际成交单价，分别贡献了多少钱？"
+  },
+  {
+    "id": "Q21",
+    "target": "gross_profit",
+    "question": "把卖出商品的进货成本扣掉，还能赚多少元？运费和投放费先不考虑。"
+  },
+  {
+    "id": "Q22",
+    "target": "campaign_roi",
+    "question": "过去一年不同渠道的推广活动，每投入一块广告费能带回多少元成交款？"
+  },
+  {
+    "id": "Q23",
+    "target": "ticket_count",
+    "question": "双十一成交的订单让客服总共接到了多少张服务工单？"
+  },
+  {
+    "id": "Q24",
+    "target": "resolution",
+    "question": "售后工单从创建到结案平均得等几个小时，按问题类型拆一下。"
+  },
+  {
+    "id": "Q25",
+    "target": "satisfaction",
+    "question": "按工单类型看，客户给客服处理结果打的平均分是多少？"
+  },
+  {
+    "id": "Q26",
+    "target": "visits",
+    "question": "上周站点累计被访问了多少次？一个人来三次就算三次。"
+  },
+  {
+    "id": "Q27",
+    "target": "visitors",
+    "question": "把上个月流量日报里每天的访客数加起来有多少？跨天不用去重。"
+  },
+  {
+    "id": "Q28",
+    "target": "conversion",
+    "question": "社交流量每带来一百人次的访客，平均能转成几张订单？"
+  },
+  {
+    "id": "Q29",
+    "target": "refund_orders",
+    "question": "上月成交的单子里有几笔后来退过钱？不管退多退少，一笔只数一次。"
+  },
+  {
+    "id": "Q30",
+    "target": "full_refunds",
+    "question": "年底那批订单有多少笔把实付的钱一分不剩地退还了？"
+  },
+  {
+    "id": "Q31",
+    "target": "arppu",
+    "question": "本季度付过款的顾客按人去重，平均每个顾客花了多少钱？"
+  },
+  {
+    "id": "Q32",
+    "target": "margin_rate",
+    "question": "各品类卖一百元商品，扣除商品本身的成本后能留下几个点的毛利？"
+  },
+  {
+    "id": "Q33",
+    "target": "campaign_spend",
+    "question": "今年按投放渠道算算推广活动一共花了多少钱，同一场活动的预算只算一次。"
+  },
+  {
+    "id": "Q34",
+    "target": "ticket_rate",
+    "question": "上个季度成交的订单里，有多少比例至少关联过一张售后工单？"
+  },
+  {
+    "id": "Q35",
+    "target": "traffic_orders",
+    "question": "按流量日报统计，华南十月份各渠道最终转化出了多少笔订单？"
+  },
+  {
+    "id": "Q36",
+    "target": "cancel_rate",
+    "question": "把所有下过的单都算上，最后被取消的占百分之几？"
+  }
+]
