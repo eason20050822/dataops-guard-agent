@@ -340,7 +340,7 @@ WITH buyer AS (
   WHERE u.is_test = 0 AND o.status = 'paid'
     AND o.order_date BETWEEN '2025-10-03' AND '2025-12-31'
   GROUP BY u.region, o.user_id
-  HAVING SUM(o.paid_amount) >= 2000
+  HAVING SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) >= 200000
 )
 SELECT region AS 区域, COUNT(*) AS 高价值客户数
 FROM buyer GROUP BY region ORDER BY region

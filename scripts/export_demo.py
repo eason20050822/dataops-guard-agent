@@ -24,17 +24,32 @@ EXAMPLES = [
 ]
 
 
+# Additional follow-ups are discoverable in the library without changing
+# the six front-page presets or the denominators of the scored benchmark.
+FOLLOW_UPS = [
+    ("X01", "华东月度同比", "2025 年华东按月净 GMV 同比"),
+    ("X02", "订单退款率同比", "2025 年华东按季度看订单退款率同比"),
+    ("X03", "异常批次退款率", "华东 AX-17 E25Q4 批次的订单退款率"),
+    ("X04", "同款普通批次", "华东 AX-17 N25Q4 批次的订单退款率"),
+    ("X05", "履约延迟退款", "2025 Q4 华东因履约延迟退款金额"),
+    ("X06", "季度留存观察期", "2025 年华东按季度看次月留存率同比"),
+    ("X07", "工单创建日", "2025 年 10 月华东按工单创建日看工单数"),
+    ("X08", "九十天滚动", "截至 2025 年 12 月 31 日往前数 90 天华东净 GMV"),
+]
+
+
 def record(root: Path) -> dict:
     engine = Agent(Settings(root), LLMClient(mode="local"))
     metrics = [m.model_dump() for m in metric_directory()]
     counts = stats(engine.warehouse)
     examples, attacks, library = [], [], []
     cases = load_cases()
-    for key, title, question in EXAMPLES:
+    for key, title, question in [*EXAMPLES, *FOLLOW_UPS]:
         output = engine.ask(question, memory=False)
         if output.status != "completed" or not output.rows or output.memories:
             raise ValueError(f"Incomplete example {key}")
-        examples.append(
+        destination = examples if (key, title, question) in EXAMPLES else library
+        destination.append(
             {"id": key, "title": title, "question": question, "run": output.model_dump()}
         )
     for case in cases:

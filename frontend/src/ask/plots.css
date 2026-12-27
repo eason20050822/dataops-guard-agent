@@ -154,6 +154,11 @@
   gap: 7px;
   color: #b7c4d1;
 }
+.bi-tip-comparison {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+  margin-top: 1px;
+}
 .bi-tooltip b {
   font-weight: 600;
 }

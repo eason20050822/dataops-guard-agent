@@ -33,7 +33,8 @@ const seriesColors: Record<string, string> = {
   实付GMV: colors[1],
   退款金额: colors[2],
 }
-const getColor = (name: string, idx: number) => seriesColors[name] ?? colors[idx % colors.length]
+const getColor = (name: string, idx: number) =>
+  /^(同期|上期)/.test(name) ? colors[3] : (seriesColors[name] ?? colors[idx % colors.length])
 
 export function views(run: Run): Drill[] {
   const summary = {
@@ -99,9 +100,15 @@ function ChartTip({
   unit: string
 }) {
   if (!active || !payload?.length) return null
+  const record = payload[0].payload
+  const comparison = Object.keys(record ?? {}).find((key) => /^(同比|环比)变化/.test(key))
+  const delta = comparison ? record?.[comparison] : undefined
   return (
     <div className="bi-tooltip">
-      <b>{String(payload[0].payload?.[axis] ?? '')}</b>
+      <b>
+        {String(record?.[axis] ?? '')}
+        {comparison && (record?.['基期'] ? ' 对照 ' + record['基期'] : ' · 无完整基期')}
+      </b>
       {payload.map((row, i) => (
         <div key={String(row.name) + i}>
           <i style={{ background: row.color ?? colors[i] }} />
@@ -109,6 +116,16 @@ function ChartTip({
           <strong>{valueOf(row.value as Scalar, unit)}</strong>
         </div>
       ))}
+      {comparison && typeof delta === 'number' && (
+        <div className="bi-tip-comparison">
+          <span>{comparison.slice(0, 2)}变化</span>
+          <strong>
+            {delta > 0 ? '+' : ''}
+            {numeric(delta, 2)}
+            {comparison.includes('百分点') ? ' 个百分点' : '%'}
+          </strong>
+        </div>
+      )}
     </div>
   )
 }
@@ -188,7 +205,9 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
   const line = config.type === 'line'
   // Bars encode magnitude by length. Include the origin even when every
   // observation happens to be positive (or every contribution is negative).
-  const values = rows.flatMap((r) => series.map((k) => Number(r[k]))).filter(Number.isFinite)
+  const values = rows
+    .flatMap((r) => series.map((k) => r[k]))
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
   const floor = !line && values.every((v) => v >= 0) ? 0 : 'auto'
   const ceiling = !line && values.some((v) => v < 0) && values.every((v) => v <= 0) ? 0 : 'auto'
   const ranked =
@@ -356,6 +375,7 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
                   )
                 const props = {
                   ...common,
+                  strokeDasharray: /^(同期|上期)/.test(name) ? '6 4' : undefined,
                   stroke: color,
                   strokeWidth: i ? 2 : 2.8,
                   activeDot: { r: 5, fill: color, stroke: '#152027', strokeWidth: 2 },

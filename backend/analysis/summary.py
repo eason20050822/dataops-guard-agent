@@ -118,7 +118,7 @@ def _extreme(row: Row, group: str, measure: str, name: str) -> Indicator:
     )
 
 
-def _trend(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
+def _trend(i: Intent, rows: list[Row], group: str, metric: str, base_column: str = "") -> Analysis:
     unit = UNITS[metric]
     compare = i.comparison or ("同比" if group == "年份" else "环比")
     periods = {r[group]: r[metric] for r in rows}
@@ -127,7 +127,7 @@ def _trend(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
     prior = _prior(key, group, compare)
     partial = _partial_periods(i, group)
     incomplete = key in partial or prior in partial
-    previous = None if incomplete else periods.get(prior)
+    previous = None if incomplete else (latest[base_column] if base_column else periods.get(prior))
     kpi = indicator(metric, value, previous, prior or "", compare)
     caption = key
     if key in partial:
@@ -158,8 +158,22 @@ def _trend(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
         caveat += "首尾有不完整期间，图中按实际覆盖天数汇总。"
     if len(rows) == 200:
         caveat += "当前仅显示前 200 期。"
+    series = [metric]
+    title = f"{metric}趋势"
+    if base_column:
+        present = sum(is_number(r[base_column]) for r in rows)
+        if present:
+            series.append(base_column)
+            title = f"{metric} · {compare}对照"
+            if present < len(rows):
+                caveat += f"有 {len(rows) - present} 期缺少可比基期，相关列留空。"
+        elif not caveat:
+            caveat = "选定时段没有可比基期。"
+        caveat += "变化按表内数值计算，比例指标按百分点相减。"
     return Analysis(
-        chart=Chart(type="line", x=group, series=[metric], unit=unit, title=f"{metric}趋势"),
+        chart=Chart(
+            type="line" if len(rows) > 1 else "bar", x=group, series=series, unit=unit, title=title
+        ),
         indicators=indicators,
         summary=summary,
         actions=[_ADVICE.get(metric, f"按区域或渠道核对 {key} 的{metric}。")],
@@ -228,10 +242,53 @@ def _grouped(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
     )
 
 
+def _aligned_trend(i: Intent, rows: list[Row], columns: list[str]) -> Analysis:
+    """Check SQL period pairs and recompute every displayed change in the numeric sandbox."""
+    group, metric, period, base, change_column = columns
+    if (
+        group not in {"月份", "季度", "年份"}
+        or group != i.dimension
+        or metric not in UNITS
+        or i.comparison not in {"同比", "环比"}
+        or period != "基期"
+    ):
+        return fallback(rows)
+    expected_base = ("同期" if i.comparison == "同比" else "上期") + metric
+    expected_change = i.comparison + ("变化(百分点)" if UNITS[metric] == "%" else "变化率")
+    if base != expected_base or change_column != expected_change:
+        return fallback(rows)
+    last = ""
+    partial = _partial_periods(i, group)
+    for row in rows:
+        current = row[group]
+        if not isinstance(current, str) or current <= last or not is_number(row[metric]):
+            return fallback(rows)
+        last = current
+        target = _prior(current, group, i.comparison)
+        if not target:
+            return fallback(rows)
+        if row[period] is None:
+            if row[base] is not None or row[change_column] is not None:
+                return fallback(rows)
+            continue
+        if row[period] != target or current in partial or not is_number(row[base]):
+            return fallback(rows)
+        check = indicator(metric, row[metric], row[base], target, i.comparison)
+        reported = row[change_column]
+        if check.delta is None:
+            if reported is not None:
+                return fallback(rows)
+        elif not is_number(reported) or abs(reported - check.delta) > 0.011:
+            return fallback(rows)
+    return _observation(i, _trend(i, rows, group, metric, base))
+
+
 def summarize(i: Intent, rows: list[Row]) -> Analysis:
     columns = list(rows[0])
-    if len(columns) not in (1, 2) or any(list(row) != columns for row in rows):
+    if len(columns) not in (1, 2, 5) or any(list(row) != columns for row in rows):
         return fallback(rows)
+    if len(columns) == 5:
+        return _aligned_trend(i, rows, columns)
     metric = columns[-1]
     if metric not in UNITS or not all(is_number(r[metric]) for r in rows):
         return fallback(rows)

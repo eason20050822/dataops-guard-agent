@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from backend.agent.comparison import aligned_sql
 from backend.agent.filters import BATCHES, REASONS, TICKET_TYPES
 from backend.agent.intent import Clarify, Intent
 from backend.warehouse.generator import CHANNELS, PRODUCTS, REGIONS
@@ -324,7 +325,25 @@ def _campaign(i: Intent, context: Context) -> str:
 
 
 def compile_sql(i: Intent, context: Context) -> str:
-    """One pass shared by live queries and the deterministic ablation harness."""
+    """Compile both current and historical values into the plan reviewed by the user."""
+    if not i.comparison or i.attribution:
+        return _single(i, context)
+    _validate(i)
+    special = {
+        "repeat_rate": "复购率",
+        "retention": "次月留存率",
+        "high_value": "高价值客户数",
+        "campaign_roi": "投入产出比",
+        "campaign_spend": "活动支出",
+    }
+    label = special.get(i.metric) or EXPRESSIONS.get(i.metric, ("", ""))[1]
+    if not label:
+        raise Clarify("该指标不支持跨期比较。")
+    return aligned_sql(i, label, lambda span: _single(span, context))
+
+
+def _single(i: Intent, context: Context) -> str:
+    """One grouping pass shared by live queries and the deterministic ablation harness."""
     _validate(i)
     m = i.metric
     missing = set(required_tables(i)).difference(context.tables)

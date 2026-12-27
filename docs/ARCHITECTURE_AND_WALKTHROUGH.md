@@ -305,6 +305,12 @@ print([(m.id, m.score) for m in bound.evidence])
 
 [观察期检查](../backend/analysis/summary.py) 对接近截止日的订单标明仍可能补录退款。履约天数来自仿真器生成的最终配送时长，不能用来断言截至 12 月 31 日已经签收。次月留存最多只观察到 2025 年 11 月注册的人群，跨入 12 月的不完整季度不会计算季度涨跌。
 
+### 如何给每个月找对基期
+
+[按月同比示例](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X01) 只展示 2025 年的 12 个月，但 SQL 的内部聚合从 2024-01-01 开始。[跨期比较](../backend/agent/comparison.py) 会把月份、季度或年份转成连续整数。月度同比要求两个编号相差 12，季度同比相差 4，环比相差 1。按编号做左连接后再筛出用户要求的展示区间。这样即使中间缺整月，前一条有数据的记录也不会被误当上个月。
+
+分析器用受限算术重新核对日期配对和变动值。若 2025 年 12 月净 GMV 为 137,222.79 元，对照 2024 年 12 月的 166,094.54 元，变化率为 −17.38%。[退款率](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X02)直接相减，35.34% 与 5.21% 相差 30.13 个百分点。缺失基期使用 SQL `NULL`，表格显示为「—」。金额基数为零时不计算相对增幅。查询计划、历史读取和当前期过滤都在同一条审批 SQL 里，详见 [跨期回归测试](../tests/test_period_comparison.py)。
+
 ### 找到能连起来的表
 
 Schema Linking 指把问题中的概念落到真实表、字段和连接路径上。华东来自 `users.region`，实付来自 `orders.paid_amount`，净额还需要 `refunds.amount`。批次下钻额外需要 `order_items.batch_no` 和 `products.sku`。这五张表就能完成本例。

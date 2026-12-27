@@ -7,6 +7,7 @@ function text(value: Scalar, key: string) {
   if (value === null) return '—'
   if (typeof value === 'string') return value
   if (/率$|占比$/.test(key)) return numeric(value, 2) + '%'
+  if (/变化\(百分点\)$/.test(key)) return numeric(value, 2)
   return numeric(value, /GMV|额|价|毛利|平均|满意度/.test(key) || !Number.isInteger(value) ? 2 : 0)
 }
 

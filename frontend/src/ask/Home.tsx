@@ -102,7 +102,7 @@ export default function Home({
   const [execution, setExecution] = useState('')
   const abort = useRef<AbortController | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const started = useRef<number | null>(null)
+  const started = useRef<string | null>(null)
   const all = useMemo(() => [...data.examples, ...more], [data, more])
   const active = normalizeQuestion(run?.question ?? '')
   const sample = all.find((s) => normalizeQuestion(s.question) === active)
@@ -149,7 +149,7 @@ export default function Home({
     [all, approval, confirming, demo, memory, onRecord],
   )
   useEffect(() => {
-    const key = launch?.at ?? -1
+    const key = launch ? launch.at + ':' + launch.query : 'default'
     if (started.current === key) return
     started.current = key
     if (launch) void submit(launch.query)

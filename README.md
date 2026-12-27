@@ -73,6 +73,12 @@ npm --prefix frontend run dev
 
 Linux 和 macOS 可将上面 Python 路径替换为 `.venv/bin/python`，也可以先运行 `source .venv/bin/activate`。
 
+## 切换具体问法
+
+打开[逐月同比](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X01)就能对照两年的净 GMV。把鼠标移到曲线上会显示本期、基期与变化率。切换[订单退款率同比](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X02)可查看百分点变化。两种图都能导出明细 CSV。[季度留存](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X06)中最后一季只覆盖 10 月和 11 月注册的用户，缺少完整观察期，基期和涨跌留空。
+
+示例问题库包含 6 个首页问题、29 个其他业务基准回放和 8 个延伸问题。可按编号 X01 至 X08 搜索延伸问题。这些延伸问题不参与 50 题计分。
+
 ## 用本机问数复核批次
 
 - 分别问「华东 AX-17 E25Q4 批次的订单退款率」和「华东 AX-17 N25Q4 批次的订单退款率」，结果为 80.69% 和 8.77%。分母为包含该明细的支付订单，前者 466 单，后者 57 单。样本规模有差别。
