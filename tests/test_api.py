@@ -314,6 +314,52 @@ def test_correcting_an_unknown_term_runs_the_reviewed_sql_only_after_feedback(ru
     run_api(inspect)
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "2025年华东首单用户的平均客单价",
+        "2025年12月华北非全额退款订单的实付额",
+        "2025年Q4华东仅看物流导致的退款金额",
+        "华东首单用户非全额退款订单的客单价",
+    ],
+)
+def test_a_scope_choice_cannot_be_fixed_by_saving_sql_on_the_unresolved_request(run_api, question):
+    async def inspect(client):
+        async def ask(q):
+            return (await client.post("/api/ask", json={"question": q})).raise_for_status().json()
+
+        parent = await ask(question)
+        assert parent["status"] == "clarify"
+        for payload in [
+            {"kind": "correction", "sql": "SELECT 1 AS n"},
+            {"kind": "correction", "term": "首单用户", "metric_id": "paid_gmv"},
+            {"kind": "like"},
+        ]:
+            response = await client.post("/api/feedback", json={"run_id": parent["id"], **payload})
+            assert response.status_code == 422 and "先明确" in response.json()["detail"]
+        assert parent["audit"]["code"] == "scope_choice"
+        assert (await client.get("/api/memories")).json() == []
+        if not parent.get("alternatives"):
+            assert "首单用户非全额" in question
+            return
+        chosen, other = parent["alternatives"]
+        completed = await ask(chosen["question"])
+        saved = await client.post("/api/feedback", json={"run_id": completed["id"], "kind": "like"})
+        assert saved.raise_for_status().json()["question"] == chosen["question"]
+        assert any(m["used"] for m in (await ask(chosen["question"]))["memories"])
+        sibling = await ask(other["question"])
+        assert sibling["sql"] != completed["sql"] and not any(
+            m["used"] for m in sibling["memories"]
+        )
+        original = await ask(question)
+        assert (
+            original["status"] == "clarify" and original["alternatives"] == parent["alternatives"]
+        )
+        assert not any(m["used"] for m in original["memories"])
+
+    run_api(inspect)
+
+
 def test_arbitrary_read_respects_the_row_cap_and_empty_scope(run_api):
     async def inspect(client):
         query = "SELECT user_id FROM users ORDER BY user_id"

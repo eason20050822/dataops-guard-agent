@@ -463,7 +463,7 @@ print(calculate(formula, current=382137.53, previous=0))          # None
 
 ## 8. 纠偏后，系统究竟记住了什么
 
-[`Agent.feedback`](../backend/agent/engine.py) 根据 `run_id` 找到服务端保存的任务，`POST /api/feedback` 只接受已完成或需要澄清的问题。点赞只能保存服务端已执行的 SQL。纠偏可提交修订 SQL 或确认团队叫法。多查询归因只允许改备注，以免主表和下钻采用不同口径。
+[`Agent.feedback`](../backend/agent/engine.py) 根据 `run_id` 找到服务端保存的任务，`POST /api/feedback` 接受已完成的问题，也允许给陌生叫法补充口径。若审计码为 `scope_choice`，说明问题还存在多种统计范围，此时拒绝写入记忆。先选定范围再给结果点赞，记忆只对选定后的完整问法生效，另一种口径和原问题都不会套用它。点赞只能保存服务端已执行的 SQL。纠偏可提交修订 SQL 或确认团队叫法。多查询归因只允许改备注，以免主表和下钻采用不同口径。
 
 反馈写入前会重新检查并试运行 SQL。空结果、无效列或敏感字段都无法通过。[`MemoryStore.save`](../backend/memory/store.py) 使用规范化问题作为唯一键。重复点赞不累积相同案例，后来的一次点赞也不能覆盖此前的纠偏。经验会跨服务重启保存，模型权重保持不变。
 

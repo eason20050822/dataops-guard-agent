@@ -427,7 +427,11 @@ export default function Results({
               {confirming ? '执行中…' : '确认执行'}
             </button>
           )}
-          {run.status === 'clarify' && source === 'live' && review}
+          {run.status === 'clarify' &&
+            source === 'live' &&
+            run.audit?.code !== 'scope_choice' &&
+            !run.alternatives?.length &&
+            review}
           {run.status === 'clarify' && run.alternatives?.length ? (
             <div role="group" aria-label="选择业务口径" className="scope-options">
               {run.alternatives.map((variant) => (

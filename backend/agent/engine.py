@@ -124,6 +124,8 @@ class Agent:
 
     def feedback(self, feedback: Feedback) -> Experience:
         result = self.receipts.get(feedback.run_id).run
+        if result.audit and result.audit.code == "scope_choice":
+            raise ValueError("请先明确统计范围，再对选定后的查询结果提交反馈。")
         if result.status not in {"completed", "clarify"}:
             raise ValueError("仅已执行的分析或待补充口径的问题可接收反馈。")
         if feedback.kind == "like" and (result.status != "completed" or feedback.sql is not None):
@@ -408,7 +410,7 @@ class Agent:
                 "clarify",
                 "clarify",
                 "policy",
-                "clarify",
+                "scope_choice" if isinstance(exc, ChoiceRequired) else "clarify",
                 str(exc),
             )
         elif isinstance(exc, ExecutionFailed):
