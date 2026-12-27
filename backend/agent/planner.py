@@ -28,6 +28,8 @@ REFUNDS = {
 TIME = {"月份", "日期", "季度", "年份"}
 # Filter orders through a semi-join instead of multiplying them by matching lines.
 ORDER_LINE_SCOPES = {
+    "paid_gmv",
+    "buyers",
     "order_count",
     "refund_rate",
     "refund_orders",
@@ -102,11 +104,11 @@ def required_tables(i: Intent) -> list[str]:
     if m == "new_users":
         return ["users"]
     result = ["orders", "users"]
-    if i.attribution or m in REFUNDS:
+    if i.attribution or m in REFUNDS or i.cohort == "本期复购买家":
         result.append("refunds")
-    if i.attribution or m in ITEMS or i.sku or i.batch:
+    if i.attribution or m in ITEMS or i.sku or i.batch or i.category:
         result.append("order_items")
-        if i.attribution or m in ITEMS or i.sku:
+        if i.attribution or m in ITEMS or i.sku or i.category:
             result.append("products")
     if m in TICKETS:
         result.append("support_tickets")
@@ -140,10 +142,35 @@ def _validate(i: Intent):
         "full_refunds",
     }:
         raise Clarify("退款日和退款类型仅支持退款金额和退款单量。")
-    if i.category and i.metric not in ITEMS:
-        raise Clarify("按品类筛选支持销量、商品销售额、毛利与毛利率，避免多件订单重复计费。")
-    if (i.sku or i.batch) and i.metric not in ITEMS | ORDER_LINE_SCOPES:
-        raise Clarify("商品和批次可查询销量、销售额、毛利，或含该商品的订单数、退款率和配送表现。")
+    has_lines = bool(i.sku or i.batch or i.category)
+    if has_lines and i.metric not in ITEMS | ORDER_LINE_SCOPES:
+        raise Clarify(
+            "明细筛选支持商品指标、含该商品的整单实付、支付人数、订单数、退款率和配送表现。"
+        )
+    if type(i.exclusive) is not bool or (
+        i.exclusive and (not has_lines or i.metric not in ORDER_LINE_SCOPES)
+    ):
+        raise Clarify("仅含指定商品按整单统计，请指定商品和一个订单指标。")
+    if i.cohort not in {"", "本期注册客户", "本期复购买家"}:
+        raise Clarify("请使用本期注册客户或本期复购买家。")
+    if i.cohort and (
+        i.metric
+        not in {
+            "paid_gmv",
+            "net_gmv",
+            "valid_gmv",
+            "aov",
+            "order_count",
+            "valid_orders",
+            "valid_aov",
+        }
+        or i.attribution
+        or i.comparison
+        or has_lines
+    ):
+        raise Clarify(
+            "客户群按本期整体确定，支持查看实付、有效或净 GMV、客单价和订单数，暂不叠加商品筛选和跨期比较。"
+        )
     if i.reason and i.metric not in {"refund_amount", "refund_orders", "full_refunds"}:
         raise Clarify("按原因筛选仅支持退款金额和退款单量。")
     if type(i.ticket_date) is not bool or (
@@ -188,22 +215,41 @@ def _filters(i: Intent, day: str, owner: str, linked: bool) -> list[str]:
         where.append(f"{owner}.region = '{i.region}'")
     if i.channel:
         where.append(f"{owner}.channel = '{i.channel}'")
-    if i.category:
-        where.append(f"p.category = '{i.category}'")
+    if i.cohort == "本期注册客户":
+        where.append(f"u.signup_date BETWEEN '{i.start}' AND '{i.end}'")
+    if i.cohort == "本期复购买家":
+        # Assign the cohort once for the full period. Only then aggregate the
+        # requested metric (which may include partially refunded amounts).
+        where.append(
+            f"o.user_id IN (SELECT b.user_id FROM orders b "
+            f"LEFT JOIN refunds x ON x.order_id = b.order_id "
+            f"WHERE b.status = 'paid' AND b.order_date BETWEEN '{i.start}' AND '{i.end}' "
+            f"AND COALESCE(x.amount, 0) < b.paid_amount "
+            f"GROUP BY b.user_id HAVING COUNT(*) >= 2)"
+        )
     if i.metric in ITEMS:
+        if i.category:
+            where.append(f"p.category = '{i.category}'")
         if i.sku:
             where.append(f"p.sku = '{i.sku}'")
         if i.batch:
             where.append(f"i.batch_no = '{i.batch}'")
-    elif i.sku or i.batch:
+    elif i.sku or i.batch or i.category:
         lines = "order_items i"
-        filters = ["i.order_id = o.order_id"]
-        if i.sku:
+        filters = []
+        if i.sku or i.category:
             lines += " JOIN products p ON p.product_id = i.product_id"
+        if i.sku:
             filters.append(f"p.sku = '{i.sku}'")
+        if i.category:
+            filters.append(f"p.category = '{i.category}'")
         if i.batch:
             filters.append(f"i.batch_no = '{i.batch}'")
-        where.append(f"EXISTS (SELECT 1 FROM {lines} WHERE {' AND '.join(filters)})")
+        selector = " AND ".join(filters)
+        matching = f"SELECT 1 FROM {lines} WHERE i.order_id = o.order_id"
+        where.append(f"EXISTS ({matching} AND {selector})")
+        if i.exclusive:
+            where.append(f"NOT EXISTS ({matching} AND NOT ({selector}))")
     if i.reason:
         where.append(f"r.reason = '{i.reason}'")
     if i.ticket_type:

@@ -5,7 +5,14 @@ from dataclasses import dataclass
 from datetime import date
 
 from backend.agent.calendar_window import WindowError, parse_window
-from backend.agent.filters import extract_items, filter_window_text, refund_reason, ticket_filter
+from backend.agent.filters import (
+    customer_scope,
+    extract_items,
+    filter_window_text,
+    previous_days,
+    refund_reason,
+    ticket_filter,
+)
 from backend.agent.qualifiers import Clarify, refine_measure, validate_scope
 from backend.models import Match
 from backend.semantic_layer.catalog import literal_metrics
@@ -46,6 +53,9 @@ class Intent:
     ticket_type: str = ""
     ticket_date: bool = False
     asserted_direction: str = ""
+    exclusive: bool = False
+    cohort: str = ""
+    equal_days: int = 0
 
     @property
     def scope(self) -> str:
@@ -59,6 +69,8 @@ class Intent:
                     self.category,
                     self.sku,
                     self.batch,
+                    "仅含所选明细" if self.exclusive else "",
+                    self.cohort,
                     self.reason,
                     self.ticket_type,
                     "按工单创建日" if self.ticket_date else "",
@@ -80,7 +92,7 @@ _PATTERNS = {
     "full_refunds": r"全额退款(?:单|订单)(?:数|量)",
     "refund_ratio": r"(?:退款|退货)金额(?:占比|比率|率)|金额(?:口径)?(?:退款|退货)率|退款额占(?:实付|比)",
     "refund_rate": r"(?:退货|退款|退单)(?:订单|单|笔数)?(?:率|比例|占比)|退款订单占比",
-    "refund_orders": r"退款(?:订单|单据|单|笔)(?:数|量)|多少(?:笔|单)退款",
+    "refund_orders": r"退款(?:订单|单据|单|笔)(?:数|量)|多少(?:笔|单)退款|退款(?:了|有)?多少(?:笔|单|个订单)",
     "refund_amount": r"退款(?:金)?额|退款总额|退了多少钱|退货金额",
     "valid_gmv": r"有效(?:支付|实付|成交)?(?:gmv|交易额|成交额|销售额|金额|流水)|有效交易额",
     "net_gmv": r"净(?:支付|实付)?(?:gmv|交易额|收入|成交额|销售额|营收|额|流水)|扣除退款|扣掉退款|退款后",
@@ -102,7 +114,7 @@ _PATTERNS = {
     "units": r"销量|销售量|售出件数|销售件数|卖出多少件",
     "arppu": r"arppu|付费(?:买家|用户)人均|人均实付",
     "aov": r"客单价|平均订单金额|单均实付|订单均价",
-    "buyers": r"买家数|购买人数|下单人数|付费(?:用户|客户|人数)|支付(?:用户|人数|买家)|成交人数",
+    "buyers": r"买家数|购买人数|下单人数|付费(?:用户|客户|人数)|支付(?:用户|客户|人数|买家)|成交人数",
     "cancel_rate": r"取消率",
     "order_count": r"订单量|订单数|下单量|支付单量|支付笔数|多少(?:笔|单|个)?(?:支付|已支付)?订单(?!实付|金额|收入|款)|订单有多少",
     "item_gmv": r"商品销售额|商品成交额|单品销售额",
@@ -112,12 +124,12 @@ SUPPORTED_METRICS = frozenset(_PATTERNS)
 
 _DIMENSIONS = {
     "年份": r"按年|每年|各年|逐年|分年|年度趋势|哪(?:个|一)?年",
-    "月份": r"哪(?:个|一)?月|逐月|每月|按月|月度|分月|各月|月趋势|月走势|月均趋势|月份",
+    "月份": r"哪(?:个|一)?月|逐月|每个?月|按月|月度|分月|各月|月趋势|月走势|月均趋势|月份",
     "季度": r"哪(?:个|一)?季|按季|每季|各季|逐季|季度趋势|分季",
     "日期": r"哪(?:一)?[天日]|逐日|按日|每日|按天|日度|每天|各天",
     "批次": r"批次",
     "原因": r"退款原因|退货原因|退款理由|各原因",
-    "工单类型": r"工单(?:分类|类型|类别)|各类工单|按类型",
+    "工单类型": r"工单(?:分类|类型|类别)|各类工单|(?:按|分)类型",
     "SKU": r"sku(?![-\w]?\d)",
     "品类": r"品类|商品类别|产品类别|各类商品",
     "商品": r"按(?:商品|产品)|各(?:商品|产品)|单品排行|(?:商品|产品|单品)(?:销量|销售额)?(?:排名|top|排行|前\d)|(?:销量|销售额).*(?:商品|产品)|畅销",
@@ -166,6 +178,7 @@ def _select_metric(q: str, matches: list[Match] | None) -> str:
             "valid_aov",
             "arppu",
             "refund_ratio",
+            "refund_orders",
             "aov",
             "satisfaction",
             "resolution",
@@ -223,6 +236,9 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     q = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", q)
     if "响应" in q and any(word in q for word in ("客服", "工单", "首次", "时间", "时长")):
         raise Clarify("数仓只记录工单解决时长，无法计算首次响应时间。")
+    q, equal_days = previous_days(q)
+    q, cohort = customer_scope(q)
+    q = re.sub(r"(?:扣除|扣掉|减去)(?:全额|全款)退款(?:订单|单)?后?", "剔除全额退款单", q)
     reason = refund_reason(q)
     ticket_type, ticket_date = ticket_filter(q)
     metric_text = q.replace(reason, "") if reason else q
@@ -262,6 +278,16 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     ):
         channel = ""
     category = categories[0] if categories else ""
+    exclusive = bool(
+        (sku or batch or category) and re.search(r"(?:仅|只)(?:包含|含有|含|有这款)", q)
+    )
+    if (
+        category
+        and not sku
+        and metric in {"refund_rate", "full_refund_rate", "refund_orders"}
+        and not re.search(r"订单|整单|支付单|含有?|包含", q)
+    ):
+        raise Clarify("数仓只记录整单退款。请明确是否统计含该品类商品的订单退款率。")
     if ticket_date and re.search(r"按(?:订单|下单)日", q):
         raise Clarify("请只选下单日或工单创建日作为工单统计日期。")
     if reason and metric not in {"refund_amount", "refund_orders", "full_refunds"}:
@@ -303,7 +329,10 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if dimension in {"品类", "商品", "SKU", "批次"} and metric == "paid_gmv":
         metric = "item_gmv"
     if metric == "paid_gmv" and (category or sku or batch):
-        metric = "item_gmv"
+        if not re.search(
+            r"整单|整笔订单|整张订单|订单总额|订单总实付|订单(?:的)?实付(?:额|金额|gmv)", q
+        ):
+            metric = "item_gmv"
     attr = any(
         t in q
         for t in (
@@ -342,6 +371,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         or reason
         or ticket_type
         or ticket_date
+        or cohort
     ):
         raise Clarify("归因支持按区域或渠道分析净 GMV、实付、退款额、退款率和配送时效。")
     if attr and set(dimensions).difference({"区域", "渠道", "月份", "批次", "SKU", "原因", "商品"}):
@@ -360,6 +390,10 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if attr and not has_window:
         q += "2025q4"
     start, end, period = _window(filter_window_text(measurement_text(q)), metric)
+    if equal_days and (
+        not attr or (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 != equal_days
+    ):
+        raise Clarify("当前区间与指定前期的天数不一致，请使用等长的两个区间。")
     limit, ascending = _rank(q)
     if (
         dimension == "日期"
@@ -403,4 +437,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         ticket_type,
         ticket_date,
         _asserted_direction(q) if attr else "",
+        exclusive,
+        cohort,
+        equal_days,
     )

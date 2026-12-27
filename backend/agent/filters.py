@@ -24,6 +24,8 @@ _CODE = re.compile(r"(?<![a-z])(?:sku[\s:：]*)?(?!uv|pv|vs)([a-z]{2})[-_－]?(\
 _BATCH = re.compile(r"(?:批次(?:编号|号)?[\s:：]*)?([a-z]\d{2}q\d+)(?:\s*批次)?")
 _TICKET_DATE = re.compile(
     r"(?:按|以)?工单(?:创建|提交|发起|登记|开单|产生)(?:日[期]?|时间)|(?:按|以)开单日"
+    r"|(?:创建|新增|新建|提交|发起|开出|登记)了?的?(?:多少)?(?:个|件|张)?(?:客服|售后退款|物流催单|商品咨询|支付问题)?工单"
+    r"|工单(?:新建|创建|提交|发起)(?:了多少|于)"
 )
 
 
@@ -70,7 +72,8 @@ def refund_reason(q: str) -> str:
     ):
         matches.discard("履约延迟")
     if not matches and re.search(
-        r"(?:退款原因|退货原因|退款理由)(?:为|是|=)(?!什么|哪(?:[些种个]|几[种类])|啥)|因(?!为|[，。？,?])[^，。？,?]{2,8}(?:导致|引起|的)退款",
+        r"(?:物流|配送|快递|发货|质量|价格|尺寸|缺货|包装|服务|库存|送达)(?:问题|原因)?(?:导致|引起|造成)(?:的|了)?(?:退款|退货)"
+        r"|(?:退款原因|退货原因|退款理由)(?:为|是|=)(?!什么|哪(?:[些种个]|几[种类])|啥)|因(?!为|[，。？,?])[^，。？,?]{2,8}(?:导致|引起|的)退款",
         q,
     ):
         raise Clarify("可选退款原因包括履约延迟、质量问题、无理由和规格不符。")
@@ -84,6 +87,38 @@ def ticket_filter(q: str) -> tuple[str, bool]:
     ):
         raise Clarify("工单类型可选物流催单、售后退款、商品咨询和支付问题。")
     return selected, bool(_TICKET_DATE.search(q))
+
+
+_NAMED_COHORT = re.compile(r"(新注册|本期注册|当期注册|复购|重复购买)的?(?:用户|客户|顾客|买家)")
+_PURCHASE_MEASURE = re.compile(
+    r"gmv|客单价|实付|支付金额|成交额|销售额|净收入|订单数|订单量|消费额"
+)
+
+
+def customer_scope(q: str) -> tuple[str, str]:
+    """Separate an explicitly defined population from the metric it contributes."""
+    if not _PURCHASE_MEASURE.search(q):
+        return q, ""
+    if re.search(r"首单(?:用户|买家|客户)|首购(?:用户|买家|客户)|首次购买的?(?:用户|客户)", q):
+        raise Clarify("请区分仅统计每人第一笔订单，还是统计首购用户的全部订单。")
+    cohorts = _NAMED_COHORT.findall(q)
+    if not cohorts:
+        return q, ""
+    if len(cohorts) != 1 or re.search(r"历[史来]|曾经|累计至今|所有年度|往年", q):
+        raise Clarify("请明确一个统计期内的注册客户或复购买家。")
+    label = "本期注册客户" if "注册" in cohorts[0] else "本期复购买家"
+    return _NAMED_COHORT.sub("", q), label
+
+
+def previous_days(q: str) -> tuple[str, int]:
+    """Return the declared lag. An explicit duration cannot be silently dropped."""
+    pattern = r"(?:和|与|较|相比|对比|比)?(?:上一个|上个|上一|前一个)(\d{1,3})天(?:相比|对比|比较)?"
+    spans = re.findall(pattern, q)
+    if not spans:
+        return q, 0
+    if len(spans) != 1 or not 1 <= int(spans[0]) <= 366:
+        raise Clarify("请指定一个可比较的前期天数。")
+    return re.sub(pattern, "环比", q), int(spans[0])
 
 
 def filter_window_text(q: str) -> str:

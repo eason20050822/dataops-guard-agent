@@ -65,6 +65,10 @@ def _periods(intent: Intent) -> tuple[_Period, _Period]:
         # The complete month of February includes leap day in a leap-year baseline.
         last_day = monthrange(stop.year - 1, stop.month)[1] if current.full_months else stop.day
         previous_end = date(stop.year - 1, stop.month, last_day)
+    elif intent.equal_days:
+        if type(intent.equal_days) is not int or intent.equal_days != current.days:
+            raise Clarify("对照窗口天数必须与本期一致。")
+        previous_start, previous_end = start - timedelta(days=current.days), start - _DAY
     elif current.full_months:
         months = (stop.year - start.year) * 12 + stop.month - start.month + 1
         year, month = divmod(start.year * 12 + start.month - 1 - months, 12)
@@ -90,6 +94,8 @@ def _scope(intent: Intent) -> str:
             intent.ticket_date,
             intent.settlement,
             intent.refund_kind,
+            intent.cohort,
+            intent.exclusive,
         )
     ):
         raise Clarify("归因支持按区域或渠道筛选，商品与批次请查看下钻结果。")
@@ -156,7 +162,11 @@ def _contribution(
         # Align prior months to their current counterpart *before* grouping.
         # Otherwise a quarter-on-quarter breakdown produces six one-sided rows.
         title = "月份"
-        if not current.full_months and current.days <= 31 and previous.days == current.days:
+        if (
+            (not current.full_months or intent.equal_days)
+            and current.days <= 31
+            and previous.days == current.days
+        ):
             # A single month bucket would hide all day-by-day changes.
             title = "日期"
             shifted = f"DATE(order_date, '+{(current.first - previous.first).days} days')"
@@ -281,7 +291,7 @@ def trend_query(intent: Intent) -> tuple[str, str]:
     cohort = _cohort(previous, current, scope)
     # Two rolling quarters fit the 200-row budget. The complete warehouse
     # calendar keeps dates with no paid orders in a selected channel visible.
-    if not current.full_months and max(previous.days, current.days) <= 92:
+    if (not current.full_months or intent.equal_days) and max(previous.days, current.days) <= 92:
         daily = f"""
             WITH calendar AS (
                 SELECT DISTINCT o.order_date FROM orders o

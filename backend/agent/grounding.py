@@ -54,7 +54,11 @@ def _rules(i: Intent | None, hits: list[Match]) -> list[Match]:
         keys.append("order_grain")
     elif i.metric in {"campaign_roi", "campaign_spend"}:
         keys.append("channel_scope")
-    if (i.sku or i.batch) and i.metric not in ITEMS:
+    if i.cohort == "本期复购买家":
+        keys.extend(["repeat_rate", "valid_orders"])
+    elif i.cohort == "本期注册客户":
+        keys.append("new_users")
+    if (i.sku or i.batch or i.category) and i.metric not in ITEMS:
         keys.append("order_grain")
     if i.comparison and not i.attribution:
         keys.append("yoy" if i.comparison == "同比" else "mom")
@@ -116,10 +120,18 @@ def ground(
             comparison = ">=" if intent.refund_kind == "全额退款" else "<"
             prompt += f"仅统计 {intent.refund_kind}，要求 refunds.amount {comparison} orders.paid_amount。"
     if variant == "full" and intent:
-        if intent.batch or intent.sku:
+        if intent.cohort == "本期注册客户":
+            prompt += "\n限定 users.signup_date 与 orders.order_date 都在本期。"
+        if intent.cohort == "本期复购买家":
+            prompt += "\n先按本期整体筛选有效支付订单不少于两单的买家，再计算指定指标。"
+        if intent.batch or intent.sku or (intent.category and intent.metric not in ITEMS):
             prompt += f"\n限定商品明细为 {intent.sku or '全部 SKU'}、{intent.batch or '全部批次'}。"
+            if intent.category:
+                prompt += f"商品品类为 {intent.category}。"
             if intent.metric not in ITEMS:
                 prompt += "仅统计包含该明细的订单，使用 EXISTS 取整单，每个订单仅计一次。"
+                if intent.exclusive:
+                    prompt += "还须用 NOT EXISTS 排除含其他明细的订单。"
         if intent.reason:
             prompt += f"\n退款原因限定为 refunds.reason = '{intent.reason}'。"
         if intent.ticket_type:
