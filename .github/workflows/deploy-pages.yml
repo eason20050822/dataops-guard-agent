@@ -43,6 +43,7 @@ jobs:
       - name: Re-evaluate the SQL references and reproduce the public recordings
         run: |
           python -m backend.eval.run_dataops_eval --check
+          python -m backend.eval.field_regression --check
           python -m scripts.export_demo --check
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: matrix.python == '3.11'

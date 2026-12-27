@@ -105,6 +105,7 @@ python -m pytest -q
 python -m backend.eval.run_dataops_eval
 python -m scripts.export_demo
 python -m backend.eval.run_dataops_eval --check
+python -m backend.eval.field_regression --check
 python -m scripts.export_demo --check
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
@@ -114,6 +115,8 @@ npm run test:e2e
 ```
 
 [原始 40 题](backend/eval/benchmark_40.json) · [扩展 50 题与独立参考 SQL](backend/eval/benchmark_50.json) · [人工校准样例](backend/eval/feedback_cases.json) · [检索保留集](backend/eval/retrieval_holdout.json) · [逐题结果](backend/eval/results.json) · [评测报告](docs/EVAL_AND_REDTEAM_REPORT.md)
+
+另有 [60 个经营问题回归记录](docs/BUSINESS_REGRESSION.md)。先固定原始问法与旧版输出，再直接读取仿真事实表，用独立 Python 聚合复核金额、人数、百分比和时间窗口。`python -m backend.eval.field_regression --case 28` 可展开单题证据。题目用于开发调试，澄清单列，结果不并入主评测或检索保留集。
 
 在[评测看板](https://eason20050822.github.io/dataops-guard-agent/#/eval)底部选择「故障注入 → H03 查看修复」。错误的支付状态让查询返回空结果。对照故障、候选、执行和参考四份 SQL，再切换数仓种子，检查每个月的差额是否都为零。
 
