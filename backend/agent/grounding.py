@@ -120,6 +120,10 @@ def ground(
             comparison = ">=" if intent.refund_kind == "全额退款" else "<"
             prompt += f"仅统计 {intent.refund_kind}，要求 refunds.amount {comparison} orders.paid_amount。"
     if variant == "full" and intent:
+        if intent.bound:
+            prompt += f"\n逐行筛选 {intent.bound.label}，再统计匹配记录数。"
+        if intent.day_class:
+            prompt += f"\n仅统计 {intent.day_class}，按自然星期筛选，不调整节假日。"
         if intent.cohort == "本期注册客户":
             prompt += "\n限定 users.signup_date 与 orders.order_date 都在本期。"
         if intent.cohort == "本期复购买家":

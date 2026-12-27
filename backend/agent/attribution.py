@@ -96,6 +96,8 @@ def _scope(intent: Intent) -> str:
             intent.refund_kind,
             intent.cohort,
             intent.exclusive,
+            intent.day_class,
+            intent.bound,
         )
     ):
         raise Clarify("归因支持按区域或渠道筛选，商品与批次请查看下钻结果。")

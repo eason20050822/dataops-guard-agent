@@ -13,6 +13,7 @@ from backend.agent.filters import (
     refund_reason,
     ticket_filter,
 )
+from backend.agent.predicates import Bound, take_bound, take_day_class
 from backend.agent.qualifiers import Clarify, refine_measure, validate_scope
 from backend.models import Match
 from backend.semantic_layer.catalog import literal_metrics
@@ -56,6 +57,8 @@ class Intent:
     exclusive: bool = False
     cohort: str = ""
     equal_days: int = 0
+    bound: Bound | None = None
+    day_class: str = ""
 
     @property
     def scope(self) -> str:
@@ -71,6 +74,8 @@ class Intent:
                     self.batch,
                     "仅含所选明细" if self.exclusive else "",
                     self.cohort,
+                    self.day_class,
+                    self.bound.label if self.bound else "",
                     self.reason,
                     self.ticket_type,
                     "按工单创建日" if self.ticket_date else "",
@@ -232,12 +237,14 @@ def _asserted_direction(q: str) -> str:
 def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     items = extract_items(normalize(question))
     sku, batch = items.sku, items.batch
-    q = re.sub(r"\s+", "", items.text).replace("≥", ">=")
+    q = re.sub(r"\s+", "", items.text).replace("≥", ">=").replace("≤", "<=")
     q = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", q)
     if "响应" in q and any(word in q for word in ("客服", "工单", "首次", "时间", "时长")):
         raise Clarify("数仓只记录工单解决时长，无法计算首次响应时间。")
     q, equal_days = previous_days(q)
     q, cohort = customer_scope(q)
+    q, day_class = take_day_class(q)
+    q, bound = take_bound(q)
     q = re.sub(r"(?:扣除|扣掉|减去)(?:全额|全款)退款(?:订单|单)?后?", "剔除全额退款单", q)
     reason = refund_reason(q)
     ticket_type, ticket_date = ticket_filter(q)
@@ -245,6 +252,17 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if ticket_type:
         metric_text = metric_text.replace(ticket_type, "")
     metric = refine_measure(metric_text, _select_metric(metric_text, matches))
+    if bound:
+        if bound.field == "退款金额" and metric == "order_count":
+            metric = "refund_orders"
+        if (
+            bound.field in {"解决时长", "满意度"}
+            and "工单" in q
+            and "订单数" not in q
+            and metric == "order_count"
+        ):
+            metric = "ticket_count"
+        bound.check(metric)
     if not metric and re.search(
         r"(?:退款原因|退款理由|退货原因)(?:是?什么|有哪些|是哪(?:[些种个]|几[种类])|分布|统计|都有哪些|是啥)",
         q,
@@ -372,6 +390,8 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         or ticket_type
         or ticket_date
         or cohort
+        or day_class
+        or bound
     ):
         raise Clarify("归因支持按区域或渠道分析净 GMV、实付、退款额、退款率和配送时效。")
     if attr and set(dimensions).difference({"区域", "渠道", "月份", "批次", "SKU", "原因", "商品"}):
@@ -417,27 +437,29 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if not dimension and limit < 200:
         raise Clarify("请指定按商品、区域、渠道或时间等哪个维度排名。")
     return Intent(
-        metric,
-        start,
-        end,
-        period,
-        dimension,
-        region,
-        channel,
-        category,
-        sku,
-        limit,
-        attr,
-        comparison,
-        ascending,
-        kind,
-        settlement,
-        batch,
-        reason,
-        ticket_type,
-        ticket_date,
-        _asserted_direction(q) if attr else "",
-        exclusive,
-        cohort,
-        equal_days,
+        metric=metric,
+        start=start,
+        end=end,
+        period=period,
+        dimension=dimension,
+        region=region,
+        channel=channel,
+        category=category,
+        sku=sku,
+        limit=limit,
+        attribution=attr,
+        comparison=comparison,
+        ascending=ascending,
+        refund_kind=kind,
+        settlement=settlement,
+        batch=batch,
+        reason=reason,
+        ticket_type=ticket_type,
+        ticket_date=ticket_date,
+        asserted_direction=_asserted_direction(q) if attr else "",
+        exclusive=exclusive,
+        cohort=cohort,
+        equal_days=equal_days,
+        bound=bound,
+        day_class=day_class,
     )

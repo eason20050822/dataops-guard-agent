@@ -32,6 +32,10 @@ def analyze(intent: Intent | None, rows: list[Row], drills: list[Drill]) -> Anal
             result.caveat += f"仅统计「{intent.ticket_type}」类工单。"
         if intent.dimension == "日期":
             result.caveat += "明细只列有匹配记录的日期，未列出的日期不推算数值。"
+        if intent.bound:
+            result.caveat += f"按每条记录的{intent.bound.label}筛选，再计数。"
+        if intent.day_class:
+            result.caveat += f"按自然星期筛选{intent.day_class}，不考虑节假日调休。"
         if intent.cohort == "本期注册客户":
             result.caveat += "仅含本期注册且本期有支付的客户，按支付订单统计。"
         if intent.cohort == "本期复购买家":

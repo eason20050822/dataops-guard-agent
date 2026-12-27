@@ -6,6 +6,7 @@ from datetime import date
 from backend.agent.comparison import aligned_sql
 from backend.agent.filters import BATCHES, REASONS, TICKET_TYPES
 from backend.agent.intent import Clarify, Intent
+from backend.agent.predicates import Bound
 from backend.warehouse.generator import CHANNELS, PRODUCTS, REGIONS
 
 TRAFFIC = {"visits", "visitors", "conversion", "traffic_orders"}
@@ -118,6 +119,19 @@ def required_tables(i: Intent) -> list[str]:
 
 
 def _validate(i: Intent):
+    if i.bound is not None:
+        if type(i.bound) is not Bound or i.attribution or i.cohort:
+            raise Clarify("自定义阈值只支持单一计数查询。")
+        i.bound.check(i.metric)
+    if i.day_class not in {"", "周一至周五", "周六日"} or (
+        i.day_class
+        and (
+            i.attribution
+            or i.cohort
+            or i.metric in CAMPAIGNS | {"repeat_rate", "retention", "high_value"}
+        )
+    ):
+        raise Clarify("周末筛选仅支持明细事实汇总，请移除跨期客群或归因条件。")
     for value, allowed in (
         (i.region, REGIONS),
         (i.channel, CHANNELS),
@@ -209,6 +223,11 @@ def _dimension(i: Intent, day: str, owner: str) -> str:
 
 def _filters(i: Intent, day: str, owner: str, linked: bool) -> list[str]:
     where = [f"{day} BETWEEN '{i.start}' AND '{i.end}'"]
+    if i.day_class:
+        included = "IN" if i.day_class == "周六日" else "NOT IN"
+        where.append(f"STRFTIME('%w', {day}) {included} ('0', '6')")
+    if i.bound is not None:
+        where.append(i.bound.condition(i.metric))
     if owner == "u" and linked:
         where.append("u.is_test = 0")
     if i.region:
