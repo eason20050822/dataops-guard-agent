@@ -18,20 +18,20 @@ const signed = (value: number) => (value > 0 ? '+' : '') + numeric(value, 2)
 function columns(b: NetBridge) {
   const subtotal = b.opening_cents + b.paid_change_cents
   return [
-    { name: '上期净额', start: 0, end: b.opening_cents, cents: b.opening_cents, period: b.prior },
+    { name: '基期净额', start: 0, end: b.opening_cents, cents: b.opening_cents, period: b.prior },
     {
       name: '实付变动',
       start: b.opening_cents,
       end: subtotal,
       cents: b.paid_change_cents,
-      period: '本期实付 − 上期实付',
+      period: '本期实付 − 基期实付',
     },
     {
       name: '退款影响',
       start: subtotal,
       end: b.closing_cents,
       cents: b.refund_effect_cents,
-      period: '上期退款 − 本期退款',
+      period: '基期退款 − 本期退款',
     },
     { name: '本期净额', start: 0, end: b.closing_cents, cents: b.closing_cents, period: b.current },
   ]

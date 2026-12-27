@@ -16,20 +16,25 @@ def _text(rows: list[Row], *keys: str) -> bool:
     return all(isinstance(row.get(k), str) and 0 < len(row[k]) <= 80 for row in rows for k in keys)
 
 
-def _contribution(title: str, rows: list[Row], group: str) -> tuple[Chart, str]:
-    chart = Chart(type="bar", x=group, series=["净额变化"], unit="元", title=title)
-    net = total(row["净额变化"] for row in rows)
+def _contribution(title: str, rows: list[Row], group: str, key: str) -> tuple[Chart, str]:
+    orders = key == "订单数变化"
+    unit, label = ("单", "支付订单数") if orders else ("元", "净额")
+    chart = Chart(type="bar", x=group, series=[key], unit=unit, title=title)
+    net = total(row[key] for row in rows)
     if not net:
-        if any(row["净额变化"] != 0 for row in rows):
-            return chart, "各组增减相抵，净额总变化为零，不计算贡献占比。"
-        return chart, "各组净额均持平。"
-    main = (max if net > 0 else min)(rows, key=lambda row: row["净额变化"])
-    part = main["净额变化"]
+        if any(row[key] != 0 for row in rows):
+            return chart, f"各组增减相抵，{label}总变化为零，不计算贡献占比。"
+        return chart, f"各组{label}均持平。"
+    main = (max if net > 0 else min)(rows, key=lambda row: row[key])
+    part = main[key]
     share = calculate("part * 100 / net", part=part, net=net)
     prefix = f"{main[group]}渠道" if group == "渠道" else str(main[group])
     if group in {"月份", "日期"}:
         prefix += " "
-    text = f"{prefix}净额{movement(part)}，占总体净变化的 {display(share, '%')}。"
+    detail = (
+        ("增加 " if part > 0 else "减少 ") + display(abs(part), unit) if orders else movement(part)
+    )
+    text = f"{prefix}{label}{detail}，占总体净变化的 {display(share, '%')}。"
     if share > 100:
         text += "其他组反向变化抵消了部分变动。"
     return chart, text
@@ -67,6 +72,10 @@ def _describe(title: str, rows: list[Row]) -> tuple[Chart, str]:
     if len(rows) > 200:
         return table, "明细超出单次统计上限。"
     for grain in ("月份", "日期"):
+        if _text(rows, grain) and _num(rows, "支付订单数") and all(len(row) == 2 for row in rows):
+            chart = Chart(type="line", x=grain, series=["支付订单数"], unit="单", title=title)
+            peak = max(row["支付订单数"] for row in rows)
+            return chart, f"两期所列{grain}中，最高支付订单数为 {display(peak, '单')}。"
         if not (_text(rows, grain) and _num(rows, *AMOUNTS)):
             continue
         chart = Chart(type="line", x=grain, series=AMOUNTS, unit="元", title=title)
@@ -84,10 +93,11 @@ def _describe(title: str, rows: list[Row]) -> tuple[Chart, str]:
                 f"共有 {len(leaders)} 个{grain}并列最高，净 GMV 为 {display(high, '元')}。",
             )
         return chart, f"所列{grain}中，{leaders[0]} 的净 GMV 最高，为 {display(high, '元')}。"
-    if _num(rows, "净额变化"):
-        for group in ("区域", "渠道", "月份", "日期"):
-            if _text(rows, group):
-                return _contribution(title, rows, group)
+    for key in ("净额变化", "订单数变化"):
+        if _num(rows, key):
+            for group in ("区域", "渠道", "月份", "日期"):
+                if _text(rows, group):
+                    return _contribution(title, rows, group, key)
     top = _top(rows)
     if not top:
         if _num(rows, "退款金额") and all(row["退款金额"] == 0 for row in rows):

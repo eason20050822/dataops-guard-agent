@@ -59,7 +59,9 @@ function MetricTile({ item, run, index }: { item: Indicator; run: Run; index: nu
               {numeric(Math.abs(delta), 2)}
               {item.delta_unit === '个百分点' ? ' 个百分点' : item.delta_unit}
             </span>
-            <span className="kpi-ref">{item.hint.includes('同比') ? '同比' : '环比'}</span>
+            <span className="kpi-ref">
+              {item.hint.match(/^(同比|环比|较上月同期|较基期)/)?.[0] ?? '环比'}
+            </span>
           </>
         ) : (
           <span>{item.hint || '查询范围内'}</span>

@@ -107,9 +107,10 @@ def required_tables(i: Intent) -> list[str]:
     result = ["orders", "users"]
     if i.attribution or m in REFUNDS or i.cohort == "本期复购买家":
         result.append("refunds")
-    if i.attribution or m in ITEMS or i.sku or i.batch or i.category:
+    needs_batch = i.attribution and m != "order_count"
+    if needs_batch or m in ITEMS or i.sku or i.batch or i.category:
         result.append("order_items")
-        if i.attribution or m in ITEMS or i.sku or i.category:
+        if needs_batch or m in ITEMS or i.sku or i.category:
             result.append("products")
     if m in TICKETS:
         result.append("support_tickets")

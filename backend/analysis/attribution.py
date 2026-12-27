@@ -13,6 +13,7 @@ from .sandbox import calculate, is_number
 from .summary import fallback
 
 _FOCUS = {
+    "order_count": ("支付订单数", "实付GMV", "客单价", "退款率"),
     "net_gmv": ("净GMV", "实付GMV", "退款金额", "退款率"),
     "paid_gmv": ("实付GMV", "支付订单数", "客单价", "净GMV"),
     "refund_amount": ("退款金额", "退款率", "实付GMV", "净GMV"),
@@ -52,9 +53,13 @@ def _summary(
     name, value = key.label, key.value
     if not is_number(value):
         return f"{scope}，{name}缺少可计算的数值，未推算涨跌。"
-    text = f"{scope}，{name}为 {display(value, key.unit)}{change(key, compare)}。"
+    label = f"较 {base['周期']} " if compare == "较基期" else compare
+    text = f"{scope}，{name}为 {display(value, key.unit)}{change(key, label)}。"
     if not is_number(base.get(name)) or key.delta is None:
         text += f"{base['周期']} 缺少有效的比较基数。"
+    if i.metric == "order_count":
+        difference = current["支付订单数"] - base["支付订单数"]
+        return text + f"基期支付 {base['支付订单数']:,} 单，本期净变化 {difference:+,} 单。"
     if i.metric == "paid_gmv" and current["客单价"] is not None:
         return (
             text
@@ -86,6 +91,11 @@ def _next_steps(reason: Row | None, batch: Row | None, focus: str) -> tuple[str,
             extra += f"，该组延迟率为 {display(batch['履约延迟率'], '%')}"
         extra += "。"
         steps.insert(0, f"复核 {sku} 的发货和签收记录，与同款其他批次比较履约时长。")
+    if focus == "order_count":
+        return "", [
+            "对照两期各渠道的支付订单数，区分新增与复购买家。",
+            "同时查看访客量和支付转化率，判断变化主要发生在哪一步。",
+        ]
     if len(steps) < 2:
         steps.append(f"按地区或渠道核对{_FOCUS[focus][0]}的两期差异，并检查支付订单数。")
     if len(steps) < 2:
@@ -121,11 +131,17 @@ def attribute(i: Intent, rows: list[Row], drills: list[Drill]) -> Analysis:
         x="周期",
         series=series,
         unit=key.unit,
-        title=f"{key.label} · {compare}对照",
+        title=f"{key.label} · {compare}对照"
+        if not compare.startswith("较")
+        else f"{key.label} · {base['周期']} 与 {current['周期']}",
     )
-    bridge = net_bridge(base, current)
+    bridge = None if i.metric == "order_count" else net_bridge(base, current)
     summary = _summary(i, base, current, key, compare, bridge)
-    reason, batch = refund_evidence(drills) if current["退款金额"] > 0 else (None, None)
+    reason, batch = (
+        refund_evidence(drills)
+        if current["退款金额"] > 0 and i.metric != "order_count"
+        else (None, None)
+    )
     extra, actions = _next_steps(reason, batch, i.metric)
     if (
         i.metric in {"refund_amount", "refund_rate", "net_gmv"}
@@ -144,7 +160,9 @@ def attribute(i: Intent, rows: list[Row], drills: list[Drill]) -> Analysis:
         bridge=bridge,
         peer=compare_batches(drills, batch),
         caveat=(
-            "按下单日归集已结算退款，末期订单仍可能退款。原因与批次的占比不能相加。"
+            "按下单日统计已支付的非测试订单，退款订单仍计入支付订单数。"
+            if i.metric == "order_count"
+            else "按下单日归集已结算退款，末期订单仍可能退款。原因与批次的占比不能相加。"
             "这些数据只显示关联，无法单独证明因果关系。"
             if extra
             else "按下单日归集已结算退款，临近快照日的订单可能尚未完成售后。"

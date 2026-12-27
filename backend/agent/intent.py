@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from backend.agent.calendar_pairs import Reference, take_reference
 from backend.agent.calendar_window import WindowError, parse_window
 from backend.agent.filters import (
     customer_scope,
@@ -23,6 +24,7 @@ from backend.warehouse.generator import CHANNELS, REGIONS
 
 REVENUE = {"paid_gmv", "net_gmv", "valid_gmv"}
 EXPLAINABLE = {
+    "order_count",
     "net_gmv",
     "paid_gmv",
     "refund_rate",
@@ -59,6 +61,7 @@ class Intent:
     equal_days: int = 0
     bound: Bound | None = None
     day_class: str = ""
+    reference: Reference | None = None
 
     @property
     def scope(self) -> str:
@@ -242,6 +245,9 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if "响应" in q and any(word in q for word in ("客服", "工单", "首次", "时间", "时长")):
         raise Clarify("数仓只记录工单解决时长，无法计算首次响应时间。")
     q, equal_days = previous_days(q)
+    q, target = take_reference(q)
+    if target and equal_days:
+        raise Clarify("指定基期与前一等长区间不能同时使用。")
     q, cohort = customer_scope(q)
     q, day_class = take_day_class(q)
     q, bound = take_bound(q)
@@ -380,7 +386,9 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         if "同比" in q or "去年同期" in q
         else ("环比" if "环比" in q or attr or explicit_previous else "")
     )
-    attr = attr or (bool(comparison) and not dimension and metric in EXPLAINABLE)
+    if target and (metric not in EXPLAINABLE or dimension):
+        raise Clarify("指定对照期支持单项订单指标，请移除额外分组。")
+    attr = attr or bool(target) or (bool(comparison) and not dimension and metric in EXPLAINABLE)
     if attr and (
         metric not in EXPLAINABLE
         or category
@@ -393,7 +401,9 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         or day_class
         or bound
     ):
-        raise Clarify("归因支持按区域或渠道分析净 GMV、实付、退款额、退款率和配送时效。")
+        raise Clarify(
+            "归因支持按区域或渠道分析净 GMV、实付、支付订单数、退款额、退款率和配送时效。"
+        )
     if attr and set(dimensions).difference({"区域", "渠道", "月份", "批次", "SKU", "原因", "商品"}):
         raise Clarify("归因可下钻区域、渠道、月份、退款原因和商品批次。请移除其他分组。")
     if attr and not region and not channel and {"区域", "渠道"}.issubset(dimensions):
@@ -410,6 +420,10 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if attr and not has_window:
         q += "2025q4"
     start, end, period = _window(filter_window_text(measurement_text(q)), metric)
+    reference = None
+    if target:
+        requested = "同比" if "同比" in q or "去年同期" in q else "环比" if "环比" in q else ""
+        reference, comparison = target.resolve(start, end, requested)
     if equal_days and (
         not attr or (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 != equal_days
     ):
@@ -462,4 +476,5 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         equal_days=equal_days,
         bound=bound,
         day_class=day_class,
+        reference=reference,
     )

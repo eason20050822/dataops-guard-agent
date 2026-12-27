@@ -35,7 +35,11 @@ def _rules(i: Intent | None, hits: list[Match]) -> list[Match]:
         return [hit for hit in hits[:3] if hit.score > 0.04]
     keys = [i.metric]
     if i.attribution:
-        keys += ["attribution", "batch_attribution", "refund_rate"]
+        keys += (
+            ["attribution", "refund_rate"]
+            if i.metric == "order_count"
+            else ["attribution", "batch_attribution", "refund_rate"]
+        )
     elif i.metric in {"repeat_rate", "valid_aov"}:
         keys.append("valid_orders")
     elif i.metric in {

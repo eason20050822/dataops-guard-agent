@@ -9,6 +9,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from backend.agent.calendar_pairs import Reference
 from backend.agent.intent import EXPLAINABLE, Clarify, Intent
 from backend.warehouse.generator import CHANNELS, END, REGIONS, START
 
@@ -58,6 +59,15 @@ def _periods(intent: Intent) -> tuple[_Period, _Period]:
     if not START <= start <= stop <= END:
         raise Clarify(f"当前区间不在数仓快照内，请选择 {START} 至 {END} 之间的日期。")
     current = _Period(start, stop)
+    if intent.reference is not None:
+        ref = intent.reference
+        if (
+            type(ref) is not Reference
+            or intent.equal_days
+            or ref.comparison(start, stop) != intent.comparison
+        ):
+            raise Clarify("指定基期与比较方式不一致。")
+        return _Period(ref.first, ref.last), current
     if intent.comparison == "同比":
         if start.year <= START.year:
             raise Clarify("同比需要完整的去年同期数据，请选择 2025 年内的区间。")
@@ -82,7 +92,10 @@ def _periods(intent: Intent) -> tuple[_Period, _Period]:
 
 
 def _scope(intent: Intent) -> str:
-    if intent.metric not in EXPLAINABLE or intent.comparison not in ("", "同比", "环比"):
+    kinds = {"", "同比", "环比"}
+    if intent.reference is not None:
+        kinds |= {"较基期", "较上月同期"}
+    if intent.metric not in EXPLAINABLE or intent.comparison not in kinds:
         raise Clarify("请选择支持归因的订单指标及同比或环比方式。")
     if any(
         (
@@ -182,10 +195,19 @@ def _contribution(
         aligned = f"CASE WHEN slot = 0 THEN {shifted} ELSE order_date END"
         segment = f"SUBSTR({aligned}, 1, 7)" if title == "月份" else aligned
     order = "1" if title in {"月份", "日期"} else "4, 1"
+    if intent.metric == "order_count":
+        counts = f"""
+            WITH cohort AS ({cohort})
+            SELECT {segment} AS "{title}", SUM(1 - slot) AS "基期支付订单数",
+                   SUM(slot) AS "本期支付订单数", SUM(2 * slot - 1) AS "订单数变化"
+            FROM cohort GROUP BY 1 ORDER BY {order}
+        """
+        return f"{title}贡献", counts.strip()
+    prior = "基期净GMV" if intent.comparison.startswith("较") else "上期净GMV"
     sql = f"""
         WITH cohort AS ({cohort})
         SELECT {segment} AS "{title}",
-               ROUND(SUM((1 - slot) * (paid - returned)) / 100.0, 2) AS "上期净GMV",
+               ROUND(SUM((1 - slot) * (paid - returned)) / 100.0, 2) AS "{prior}",
                ROUND(SUM(slot * (paid - returned)) / 100.0, 2) AS "本期净GMV",
                ROUND(SUM((2 * slot - 1) * (paid - returned)) / 100.0, 2) AS "净额变化",
                ROUND(SUM((2 * slot - 1) * returned) / 100.0, 2) AS "新增退款额"
@@ -254,17 +276,23 @@ def _batches(scope: str) -> str:
 
 
 def attribution_queries(intent: Intent) -> list[tuple[str, str]]:
-    """Compile a two-period comparison and three independently auditable drills."""
+    """A comparison and contributions, with reason and batch detail for refund analysis."""
     scope = _scope(intent)
     previous, current = _periods(intent)
     cohort = _cohort(previous, current, scope)
     current_scope = f"{scope} AND {current.predicate()}"
-    return [
+    queries = [
         ("周期对比", _summary(previous, current, cohort).strip()),
         _contribution(intent, previous, current, cohort),
-        ("退款原因", _reasons(current_scope).strip()),
-        ("批次与商品", _batches(current_scope).strip()),
     ]
+    if intent.metric != "order_count":
+        queries.extend(
+            [
+                ("退款原因", _reasons(current_scope).strip()),
+                ("批次与商品", _batches(current_scope).strip()),
+            ]
+        )
+    return queries
 
 
 def _month_label(previous: _Period, current: _Period) -> str:
@@ -291,6 +319,7 @@ def trend_query(intent: Intent) -> tuple[str, str]:
     scope = _scope(intent)
     previous, current = _periods(intent)
     cohort = _cohort(previous, current, scope)
+    measures = 'COUNT(c.paid) AS "支付订单数"' if intent.metric == "order_count" else _MEASURES
     # Two rolling quarters fit the 200-row budget. The complete warehouse
     # calendar keeps dates with no paid orders in a selected channel visible.
     if (not current.full_months or intent.equal_days) and max(previous.days, current.days) <= 92:
@@ -299,7 +328,7 @@ def trend_query(intent: Intent) -> tuple[str, str]:
                 SELECT DISTINCT o.order_date FROM orders o
                 WHERE {previous.predicate()} OR {current.predicate()}
             ), cohort AS ({cohort})
-            SELECT d.order_date AS "日期", {_MEASURES}
+            SELECT d.order_date AS "日期", {measures}
             FROM calendar d LEFT JOIN cohort c ON d.order_date = c.order_date
             GROUP BY d.order_date ORDER BY d.order_date
         """
@@ -307,7 +336,7 @@ def trend_query(intent: Intent) -> tuple[str, str]:
     month = _month_label(previous, current)
     sql = f"""
         WITH cohort AS ({cohort})
-        SELECT {month} AS "月份", {_MEASURES}
+        SELECT {month} AS "月份", {measures}
         FROM cohort c GROUP BY 1 ORDER BY 1
     """
     return "逐月拆解", sql.strip()
