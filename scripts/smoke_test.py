@@ -114,6 +114,63 @@ async def ready(
     raise RuntimeError("本机服务未在 45 秒内就绪，请检查启动日志和端口。")
 
 
+async def verify_temporary_feedback(client: httpx.AsyncClient, api: str) -> None:
+    """Exercise the interview path only against the disposable smoke-test app."""
+
+    async def ask(question: str, **options) -> dict:
+        response = await client.post(api + "/ask", json={"question": question, **options})
+        return response.raise_for_status().json()
+
+    if (await client.get(api + "/memories")).raise_for_status().json():
+        raise RuntimeError("自检需要空白的临时记忆库，已停止写入。")
+    ambiguous = await ask("2025 年 12 月华北非全额退款订单的实付额", confirm=True)
+    if (
+        ambiguous.get("status") != "clarify"
+        or ambiguous["sql"]
+        or ambiguous["rows"]
+        or len(ambiguous.get("alternatives", [])) != 2
+    ):
+        raise RuntimeError("歧义问数未按预期等待选择口径。")
+    selected = await ask(ambiguous["alternatives"][1]["question"], confirm=True)
+    if selected.get("status") != "pending" or selected["rows"] or not selected["sql"]:
+        raise RuntimeError("选定口径后未按要求等待人工确认。")
+    endpoint = api + "/confirm/" + selected["id"]
+    approved = (await client.post(endpoint)).raise_for_status().json()
+    if (
+        approved.get("status") != "completed"
+        or approved["sql"] != selected["sql"]
+        or approved["rows"] != [{"实付GMV": 2008.45}]
+        or (await client.post(endpoint)).status_code != 409
+    ):
+        raise RuntimeError("人工确认后的 SQL、金额或单次执行限制不符合预期。")
+
+    training = await ask("2025 Q2 华南严选流水是多少？")
+    follow_up = "请分渠道看2025 Q4华东的严选流水"
+    if training["status"] != "clarify" or (await ask(follow_up))["status"] != "clarify":
+        raise RuntimeError("空白记忆库不应识别未确认的团队叫法。")
+    body = {
+        "kind": "correction",
+        "run_id": training["id"],
+        "term": "严选流水",
+        "metric_id": "valid_gmv",
+    }
+    entry = (await client.post(api + "/feedback", json=body)).raise_for_status().json()
+    try:
+        warm = await ask(follow_up)
+        if (
+            warm.get("model") != "reviewed-term"
+            or warm["sql"] == entry["sql"]
+            or len(warm["rows"]) != 4
+            or {r.get("渠道"): r.get("有效GMV") for r in warm["rows"]}
+            != {"自然": 136235.43, "广告": 105245.47, "社交": 87084.15, "推荐": 64210.52}
+        ):
+            raise RuntimeError("术语纠偏后，跨地区、时间和渠道的回访结果不匹配。")
+    finally:
+        (await client.delete(api + "/memories/" + entry["id"])).raise_for_status()
+    if (await ask(follow_up))["status"] != "clarify":
+        raise RuntimeError("删除术语后仍在采用已撤销的口径。")
+
+
 async def verify(client: httpx.AsyncClient, api: str, web: str, health: dict) -> None:
     if (
         health["mode"] != "local"
@@ -149,7 +206,8 @@ async def verify(client: httpx.AsyncClient, api: str, web: str, health: dict) ->
         or result.get("status") != "completed"
         or result["audit"]["decision"] != "allow"
         or len(result["rows"]) != 2
-        or not result["drills"]
+        or len(result["drills"]) != 4
+        or [row.get("净GMV") for row in result["rows"]] != [458087.80, 382137.53]
         or not result["analysis"]["summary"]
     ):
         raise RuntimeError("五阶段流式问数或归因结果核验失败。")
@@ -157,9 +215,11 @@ async def verify(client: httpx.AsyncClient, api: str, web: str, health: dict) ->
     blocked.raise_for_status()
     if blocked.json().get("status") != "blocked" or blocked.json().get("rows"):
         raise RuntimeError("敏感字段访问未按预期拦截。")
+    await verify_temporary_feedback(client, api)
     print(
         f"Smoke test OK | FastAPI + Vite | {health['tables']} tables | {health['rows']:,} rows | "
-        f"{health['metrics']} metrics | SSE {len(stages)}/5 | {len(result['drills'])} drills | PII blocked",
+        f"{health['metrics']} metrics | SSE {len(stages)}/5 | {len(result['drills'])} drills | "
+        "PII blocked | approval once | memory: cold -> 4 channels -> revoked",
         flush=True,
     )
 

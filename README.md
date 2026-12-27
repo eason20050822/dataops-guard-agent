@@ -54,7 +54,13 @@
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1
 ```
 
-[启动脚本](start_local.ps1) 支持 `-SmokeTest` 在独立状态目录做启动自检，`-NoBrowser` 关闭自动打开浏览器，`-ApiPort 8067 -WebPort 5167` 切换端口。依赖已经完整安装时可用 `-SkipInstall`。
+[启动脚本](start_local.ps1) 支持 `-NoBrowser` 关闭自动打开浏览器，`-ApiPort 8067 -WebPort 5167` 切换端口。依赖已经完整安装时可用 `-SkipInstall`。
+
+面试前可以先做一次完整自检。脚本启动临时 FastAPI 和 Vite，核对 SSE 五阶段、华东两季净额、四组下钻、隐私拒答、澄清与一次性确认，并验证团队叫法从未知到分渠道返回四行、删除后再次未知。结束时自动关闭两项服务。自检强制使用本地引擎和临时数据库，保留日常演示用的记忆。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1 -SmokeTest
+```
 
 **手动启动**。也可在根目录分别运行以下命令。
 
