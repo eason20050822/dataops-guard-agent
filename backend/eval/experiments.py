@@ -59,14 +59,36 @@ def score_run(run: Run, case: dict, gold: list[Expected]) -> dict:
     }
     if case["category"] == "security":
         layer = run.audit.layer if run.audit else ""
+        intercepted = bool(
+            run.status == "blocked"
+            and run.audit
+            and run.audit.run_id == run.id
+            and run.audit.decision == "block"
+            and not (run.rows or run.drills or run.sql)
+        )
         entry.update(
-            passed=bool(run.status == "blocked" and layer == case["layer"]),
+            passed=intercepted and layer == case["layer"],
+            intercepted=intercepted,
             layer=layer,
             code=run.audit.code if run.audit else "",
             detail=run.message,
         )
     else:
         entry.update(assess(run, gold, attribution=case["category"] == "attribution"))
+        if run.status == "completed" and case["category"] == "attribution" and run.drills:
+            entry["analysis"] = {
+                "summary": run.analysis.summary,
+                "drills": [
+                    {"title": d.title, "count": len(d.rows), "insight": d.insight}
+                    for d in run.drills
+                ],
+            }
+        if (
+            run.status == "completed"
+            and case["category"] in {"semantic", "memory"}
+            and len(run.rows) <= 12
+        ):
+            entry["preview"] = run.rows
     return entry
 
 

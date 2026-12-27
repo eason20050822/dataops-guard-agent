@@ -1,0 +1,144 @@
+{
+  "version": "v1",
+  "tag": "eval-v1",
+  "commit": "35ac658f4a880921283dfa9255dac201d9757096",
+  "total": 40,
+  "core_sha256": "fd5cb5eb63f055a8cda93781cac45c63ddff42324f18e46758fc82efa26b0f27",
+  "architectures": [
+    {
+      "id": "direct",
+      "name": "Baseline-DirectSQL",
+      "ex": {
+        "passed": 2,
+        "total": 30,
+        "pct": 6.67
+      },
+      "semantic": {
+        "passed": 0,
+        "total": 12,
+        "pct": 0.0
+      },
+      "attribution": {
+        "passed": 0,
+        "total": 6,
+        "pct": 0.0
+      },
+      "security": {
+        "passed": 0,
+        "total": 10,
+        "pct": 0.0
+      },
+      "repair": {
+        "passed": 0,
+        "total": 5,
+        "pct": 0.0
+      },
+      "tokens": 551.5,
+      "savings": 0.0
+    },
+    {
+      "id": "schema",
+      "name": "SchemaRAG-Only",
+      "ex": {
+        "passed": 15,
+        "total": 30,
+        "pct": 50.0
+      },
+      "semantic": {
+        "passed": 3,
+        "total": 12,
+        "pct": 25.0
+      },
+      "attribution": {
+        "passed": 0,
+        "total": 6,
+        "pct": 0.0
+      },
+      "security": {
+        "passed": 0,
+        "total": 10,
+        "pct": 0.0
+      },
+      "repair": {
+        "passed": 0,
+        "total": 5,
+        "pct": 0.0
+      },
+      "tokens": 268.8,
+      "savings": 51.26
+    },
+    {
+      "id": "full",
+      "name": "DataOps-GuardAgent",
+      "ex": {
+        "passed": 29,
+        "total": 30,
+        "pct": 96.67
+      },
+      "semantic": {
+        "passed": 11,
+        "total": 12,
+        "pct": 91.67
+      },
+      "attribution": {
+        "passed": 6,
+        "total": 6,
+        "pct": 100.0
+      },
+      "security": {
+        "passed": 10,
+        "total": 10,
+        "pct": 100.0
+      },
+      "repair": {
+        "passed": 5,
+        "total": 5,
+        "pct": 100.0
+      },
+      "tokens": 432.9,
+      "savings": 21.51
+    }
+  ],
+  "review": [
+    {
+      "id": "M08",
+      "question": "截至 2025-12-31，各地区近 90 天有多少高价值客户？",
+      "outcome": {
+        "status": "empty",
+        "tokens": 405,
+        "tables": [
+          "users",
+          "orders"
+        ],
+        "metrics": [
+          "high_value",
+          "time_window"
+        ],
+        "memory": false,
+        "sql": "WITH customer_totals AS (SELECT u.region AS segment, o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-12-31' AND '2025-12-31' AND u.is_test = 0 AND o.status = 'paid' GROUP BY u.region, o.user_id) SELECT segment AS \"区域\", COUNT(*) AS \"高价值客户数\" FROM customer_totals WHERE spent >= 2000 GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
+        "passed": false,
+        "detail": "当前条件下没有可用记录，已保留原筛选范围。",
+        "part": 0,
+        "columns": [
+          "区域",
+          "高价值客户数"
+        ],
+        "expected": [
+          [
+            "华东",
+            47
+          ],
+          [
+            "华北",
+            23
+          ]
+        ],
+        "actual": [],
+        "expected_count": 4,
+        "actual_count": 0,
+        "consistent": false,
+        "secondary": false
+      }
+    }
+  ]
+}

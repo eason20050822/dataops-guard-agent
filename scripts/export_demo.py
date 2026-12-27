@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from backend.agent.directory import metric_directory
 from backend.agent.engine import Agent
 from backend.config import ROOT, Settings
 from backend.eval.run_dataops_eval import RESULTS, load_cases
 from backend.llm import LLMClient
-from backend.semantic_layer.catalog import all_metrics
 from backend.semantic_layer.schema import public_schema
 from backend.warehouse import stats
 
@@ -26,7 +26,7 @@ EXAMPLES = [
 
 def record(root: Path) -> dict:
     engine = Agent(Settings(root), LLMClient(mode="local"))
-    metrics = [m.model_dump() for m in all_metrics()]
+    metrics = [m.model_dump() for m in metric_directory()]
     counts = stats(engine.warehouse)
     examples, attacks, library = [], [], []
     cases = load_cases()

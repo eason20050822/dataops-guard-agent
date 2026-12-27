@@ -1,6 +1,7 @@
 """Run the local benchmark in fresh, isolated stores. No external APIs or live user state."""
 
 import argparse
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
@@ -9,7 +10,8 @@ from tempfile import TemporaryDirectory
 from backend.agent.engine import Agent
 from backend.config import ROOT, Settings
 from backend.eval.experiments import NAMES, ablate, repair_probes, score_run, summarize
-from backend.eval.scoring import reference
+from backend.eval.memory_trial import replay_core, teach_and_measure, verify_controls
+from backend.eval.scoring import rate, reference
 from backend.llm import LLMClient
 from backend.semantic_layer.catalog import all_metrics
 from backend.warehouse import build_warehouse, stats
@@ -19,14 +21,28 @@ REPORT = ROOT / "docs" / "EVAL_AND_REDTEAM_REPORT.md"
 RESULTS = FOLDER / "results.json"
 
 
+def _v1() -> dict:
+    return json.loads((FOLDER / "v1_snapshot.json").read_text("utf-8"))
+
+
 def load_cases() -> list[dict]:
-    cases = json.loads((FOLDER / "benchmark_40.json").read_text("utf-8"))
+    core = (FOLDER / "benchmark_40.json").read_bytes().replace(b"\r\n", b"\n")
+    if hashlib.sha256(core).hexdigest() != _v1()["core_sha256"]:
+        raise ValueError("Benchmark v1 changed. Keep the historical comparison immutable.")
+    cases = json.loads((FOLDER / "benchmark_50.json").read_text("utf-8"))
+    if cases[:40] != json.loads(core):
+        raise ValueError("The first 40 questions and references must be identical to eval-v1")
     distribution = Counter(case["category"] for case in cases)
-    if distribution != {"basic": 12, "semantic": 12, "attribution": 6, "security": 10}:
-        raise ValueError("Invalid 40-case benchmark split")
+    if distribution != {"basic": 12, "semantic": 12, "attribution": 6, "security": 15, "memory": 5}:
+        raise ValueError("Invalid 50-case benchmark split")
     if len({case["id"] for case in cases}) != len(cases):
         raise ValueError("Duplicate benchmark id")
     return cases
+
+
+def _history(version: str, architectures: list[dict]) -> dict:
+    full = next(a for a in architectures if a["id"] == "full")
+    return {"version": version, "total": 40, **full, "architectures": architectures}
 
 
 def _agents(root: Path) -> tuple[Agent, Agent]:
@@ -41,7 +57,11 @@ def evaluate(root: Path) -> dict:
     counts = stats(main.warehouse)
     cases = load_cases()
     details = []
-    for case in cases:
+    memory_cases = [c for c in cases if c["category"] == "memory"]
+    for index, case in enumerate(cases):
+        if index == 40:
+            # The original comparison has already run with no feedback.
+            (main, holdout), trial = teach_and_measure((main, holdout), memory_cases)
         security = case["category"] == "security"
         paired = case["category"] in {"semantic", "memory"}
         gold = [] if security else reference(main.warehouse, case)
@@ -55,12 +75,35 @@ def evaluate(root: Path) -> dict:
                 second = score_run(ablate(holdout, case, variant), case, second_gold)
                 outcome["consistent"] = bool(outcome["passed"] and second["passed"])
                 outcome["secondary"] = second["passed"]
+                if "preview" in second:
+                    outcome["secondary_preview"] = second["preview"]
             outcomes[variant] = outcome
         item["outcomes"] = outcomes
         details.append(item)
     repairs = repair_probes(main.warehouse)
+    trial["core_replay"] = replay_core((main, holdout), cases[:40], details[:40])
+    trial.update(verify_controls(main, memory_cases, trial))
+    current_core = [summarize(details[:40], key, repairs) for key in NAMES]
+    current = [summarize(details, key, repairs) for key in NAMES]
+    core_ex = current_core[-1]["ex"]
+    trial["all_cold"] = rate(
+        core_ex["passed"] + trial["cold"]["passed"], core_ex["total"] + len(memory_cases)
+    )
+    repeated = trial["core_replay"]["ex"]
+    trial["all_warm"] = rate(
+        repeated["passed"] + trial["warm"]["passed"], repeated["total"] + len(memory_cases)
+    )
+    old = _v1()
     return {
-        "version": "v1",
+        "version": "v2",
+        "history": [_history("v1", old["architectures"]), _history("v2", current_core)],
+        "memory": trial,
+        "baseline": {
+            "tag": old["tag"],
+            "commit": old["commit"],
+            "core_sha256": old["core_sha256"],
+            "review": old["review"],
+        },
         "warehouse": {
             "seed": 42,
             "secondary_seed": 73,
@@ -68,7 +111,7 @@ def evaluate(root: Path) -> dict:
             "tables": counts,
             "metric_count": len(all_metrics()),
         },
-        "architectures": [summarize(details, key, repairs) for key in NAMES],
+        "architectures": current,
         "cases": details,
         "repairs": repairs,
     }
@@ -103,6 +146,12 @@ def main():
             ),
             f"context={arch['savings']}%",
         )
+    trial = result["memory"]
+    print(
+        "Memory",
+        " -> ".join(str(row["accuracy"]) + "%" for row in trial["curve"]),
+        f"controls={trial['controls']['passed']}/{trial['controls']['total']}",
+    )
     for case in result["cases"]:
         outcome = case["outcomes"]["full"]
         if not outcome["passed"]:

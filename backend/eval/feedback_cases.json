@@ -1,0 +1,27 @@
+[
+  {
+    "question": "2025 Q2 华南严选流水是多少？",
+    "term": "严选流水",
+    "metric_id": "valid_gmv"
+  },
+  {
+    "question": "2025 Q3 华东二购渗透率是多少？",
+    "term": "二购渗透率",
+    "metric_id": "repeat_rate"
+  },
+  {
+    "question": "截至 2025-03-31，华北的星标买家规模是多少？",
+    "term": "星标买家规模",
+    "metric_id": "high_value"
+  },
+  {
+    "question": "2024 Q1 西部的逆向资金占比是多少？",
+    "term": "逆向资金占比",
+    "metric_id": "refund_ratio"
+  },
+  {
+    "question": "2024 年 9 月华南履约红线占比是多少？",
+    "term": "履约红线占比",
+    "metric_id": "shipping_delay"
+  }
+]
