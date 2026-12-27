@@ -1,0 +1,1231 @@
+{
+  "commit": "52c911b96e9ce846d5a331202501137fc6feebcd",
+  "questions_sha256": "606effbf5ed8fde1b7e57774faf46d63b7f238870bd0536152de04b5de3cb1db",
+  "seed": 42,
+  "totals": {
+    "matched": 25,
+    "clarify": 24,
+    "mismatch": 8,
+    "scope_risk": 3
+  },
+  "records": [
+    {
+      "number": 1,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "net_gmv",
+      "actual": [
+        [
+          33226.87
+        ]
+      ]
+    },
+    {
+      "number": 2,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个可观测的时间窗口。"
+    },
+    {
+      "number": 3,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个可观测的时间窗口。"
+    },
+    {
+      "number": 4,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
+    },
+    {
+      "number": 5,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
+    },
+    {
+      "number": 6,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "当前仅支持连续且包含首尾两天的自然日区间，请指定明确起止日。"
+    },
+    {
+      "number": 7,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "暂不支持该排除条件。请按区域、渠道或品类查看分组结果。"
+    },
+    {
+      "number": 8,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "net_gmv",
+      "actual": [
+        [
+          "2025-11-01",
+          3713.85
+        ],
+        [
+          "2025-11-02",
+          6236.22
+        ],
+        [
+          "2025-11-03",
+          4151.21
+        ],
+        [
+          "2025-11-04",
+          1929.78
+        ],
+        [
+          "2025-11-05",
+          7063.76
+        ],
+        [
+          "2025-11-06",
+          3597.3
+        ],
+        [
+          "2025-11-07",
+          3508.8
+        ],
+        [
+          "2025-11-08",
+          2344.35
+        ],
+        [
+          "2025-11-09",
+          2221.95
+        ],
+        [
+          "2025-11-10",
+          4728.97
+        ],
+        [
+          "2025-11-11",
+          10843.03
+        ],
+        [
+          "2025-11-12",
+          1435.9
+        ],
+        [
+          "2025-11-13",
+          1798.57
+        ],
+        [
+          "2025-11-14",
+          1968.01
+        ],
+        [
+          "2025-11-15",
+          3684.84
+        ]
+      ]
+    },
+    {
+      "number": 9,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请补充要看的指标，例如「2025 年按月净 GMV」或「各渠道复购率」。"
+    },
+    {
+      "number": 10,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "暂不支持该排除条件。请按区域、渠道或品类查看分组结果。"
+    },
+    {
+      "number": 11,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "paid_gmv",
+      "actual": [
+        [
+          1623.64
+        ]
+      ]
+    },
+    {
+      "number": 12,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "net_gmv",
+      "actual": [
+        [
+          19074.93
+        ]
+      ]
+    },
+    {
+      "number": 13,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_orders",
+      "actual": [
+        [
+          "2025-11-01",
+          1
+        ],
+        [
+          "2025-11-02",
+          1
+        ],
+        [
+          "2025-11-03",
+          1
+        ],
+        [
+          "2025-11-11",
+          1
+        ],
+        [
+          "2025-11-22",
+          1
+        ],
+        [
+          "2025-11-26",
+          1
+        ],
+        [
+          "2025-11-28",
+          1
+        ]
+      ]
+    },
+    {
+      "number": 14,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_amount",
+      "actual": [
+        [
+          "2025-11-05",
+          67.25
+        ],
+        [
+          "2025-11-06",
+          439.0
+        ],
+        [
+          "2025-11-08",
+          279.0
+        ],
+        [
+          "2025-11-17",
+          169.0
+        ],
+        [
+          "2025-11-24",
+          149.5
+        ],
+        [
+          "2025-11-30",
+          1386.0
+        ]
+      ]
+    },
+    {
+      "number": 15,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_orders",
+      "actual": [
+        [
+          "履约延迟",
+          146
+        ],
+        [
+          "无理由",
+          7
+        ],
+        [
+          "质量问题",
+          6
+        ],
+        [
+          "规格不符",
+          3
+        ]
+      ]
+    },
+    {
+      "number": 16,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "按退款日或退款类型筛选仅支持查询退款金额和单量。"
+    },
+    {
+      "number": 17,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_orders",
+      "actual": [
+        [
+          25
+        ]
+      ]
+    },
+    {
+      "number": 18,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "full_refunds",
+      "actual": [
+        [
+          10
+        ]
+      ]
+    },
+    {
+      "number": 19,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "未全额退款可能含未退款单。请用有效订单数，或单独查询部分退款单数。"
+    },
+    {
+      "number": 20,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_amount",
+      "actual": [
+        [
+          6980.97
+        ]
+      ]
+    },
+    {
+      "number": 21,
+      "status": "completed",
+      "verdict": "scope_risk",
+      "metric": "refund_amount",
+      "actual": [
+        [
+          205166.57
+        ]
+      ]
+    },
+    {
+      "number": 22,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "当前口径暂不支持自定义数值条件，请按标准口径查询。"
+    },
+    {
+      "number": 23,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "一次支持筛选一个退款原因，请分开提问或查看分组结果。"
+    },
+    {
+      "number": 24,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_amount",
+      "actual": [
+        [
+          186202.17
+        ]
+      ]
+    },
+    {
+      "number": 25,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          "2025-11-01",
+          5
+        ],
+        [
+          "2025-11-03",
+          1
+        ],
+        [
+          "2025-11-04",
+          2
+        ],
+        [
+          "2025-11-05",
+          3
+        ],
+        [
+          "2025-11-06",
+          6
+        ],
+        [
+          "2025-11-07",
+          4
+        ],
+        [
+          "2025-11-08",
+          3
+        ],
+        [
+          "2025-11-09",
+          6
+        ],
+        [
+          "2025-11-10",
+          10
+        ],
+        [
+          "2025-11-11",
+          3
+        ],
+        [
+          "2025-11-12",
+          4
+        ],
+        [
+          "2025-11-13",
+          6
+        ],
+        [
+          "2025-11-14",
+          5
+        ],
+        [
+          "2025-11-15",
+          7
+        ],
+        [
+          "2025-11-16",
+          2
+        ],
+        [
+          "2025-11-17",
+          5
+        ],
+        [
+          "2025-11-18",
+          7
+        ],
+        [
+          "2025-11-19",
+          4
+        ],
+        [
+          "2025-11-20",
+          7
+        ],
+        [
+          "2025-11-21",
+          4
+        ],
+        [
+          "2025-11-22",
+          9
+        ],
+        [
+          "2025-11-23",
+          7
+        ],
+        [
+          "2025-11-24",
+          3
+        ],
+        [
+          "2025-11-25",
+          1
+        ],
+        [
+          "2025-11-26",
+          9
+        ],
+        [
+          "2025-11-27",
+          6
+        ],
+        [
+          "2025-11-28",
+          3
+        ],
+        [
+          "2025-11-29",
+          4
+        ],
+        [
+          "2025-11-30",
+          6
+        ]
+      ]
+    },
+    {
+      "number": 26,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          "2025-11-03",
+          2
+        ],
+        [
+          "2025-11-06",
+          1
+        ],
+        [
+          "2025-11-11",
+          1
+        ],
+        [
+          "2025-11-12",
+          1
+        ],
+        [
+          "2025-11-26",
+          2
+        ],
+        [
+          "2025-11-29",
+          1
+        ]
+      ]
+    },
+    {
+      "number": 27,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          "2025-12-01",
+          8
+        ],
+        [
+          "2025-12-02",
+          4
+        ],
+        [
+          "2025-12-03",
+          8
+        ],
+        [
+          "2025-12-04",
+          8
+        ],
+        [
+          "2025-12-05",
+          5
+        ],
+        [
+          "2025-12-06",
+          8
+        ],
+        [
+          "2025-12-07",
+          9
+        ],
+        [
+          "2025-12-08",
+          5
+        ],
+        [
+          "2025-12-09",
+          5
+        ],
+        [
+          "2025-12-10",
+          6
+        ],
+        [
+          "2025-12-11",
+          4
+        ],
+        [
+          "2025-12-12",
+          15
+        ],
+        [
+          "2025-12-13",
+          6
+        ],
+        [
+          "2025-12-14",
+          6
+        ],
+        [
+          "2025-12-15",
+          8
+        ],
+        [
+          "2025-12-16",
+          6
+        ],
+        [
+          "2025-12-17",
+          6
+        ],
+        [
+          "2025-12-18",
+          4
+        ],
+        [
+          "2025-12-19",
+          9
+        ],
+        [
+          "2025-12-20",
+          11
+        ],
+        [
+          "2025-12-21",
+          8
+        ],
+        [
+          "2025-12-22",
+          5
+        ],
+        [
+          "2025-12-23",
+          7
+        ],
+        [
+          "2025-12-24",
+          9
+        ],
+        [
+          "2025-12-25",
+          8
+        ],
+        [
+          "2025-12-26",
+          8
+        ],
+        [
+          "2025-12-27",
+          4
+        ],
+        [
+          "2025-12-28",
+          8
+        ],
+        [
+          "2025-12-29",
+          4
+        ],
+        [
+          "2025-12-30",
+          2
+        ]
+      ]
+    },
+    {
+      "number": 28,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          232
+        ]
+      ]
+    },
+    {
+      "number": 29,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "resolution",
+      "actual": [
+        [
+          9.87
+        ]
+      ]
+    },
+    {
+      "number": 30,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "当前口径暂不支持自定义数值条件，请按标准口径查询。"
+    },
+    {
+      "number": 31,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "当前口径暂不支持自定义数值条件，请按标准口径查询。"
+    },
+    {
+      "number": 32,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          "物流催单",
+          14
+        ],
+        [
+          "商品咨询",
+          9
+        ],
+        [
+          "支付问题",
+          9
+        ],
+        [
+          "售后退款",
+          8
+        ]
+      ]
+    },
+    {
+      "number": 33,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          "2025-12-01",
+          8
+        ],
+        [
+          "2025-12-02",
+          4
+        ],
+        [
+          "2025-12-03",
+          8
+        ],
+        [
+          "2025-12-04",
+          8
+        ],
+        [
+          "2025-12-05",
+          5
+        ],
+        [
+          "2025-12-06",
+          8
+        ],
+        [
+          "2025-12-07",
+          9
+        ],
+        [
+          "2025-12-08",
+          5
+        ],
+        [
+          "2025-12-09",
+          5
+        ],
+        [
+          "2025-12-10",
+          6
+        ],
+        [
+          "2025-12-11",
+          4
+        ],
+        [
+          "2025-12-12",
+          15
+        ],
+        [
+          "2025-12-13",
+          6
+        ],
+        [
+          "2025-12-14",
+          6
+        ],
+        [
+          "2025-12-15",
+          8
+        ],
+        [
+          "2025-12-16",
+          6
+        ],
+        [
+          "2025-12-17",
+          6
+        ],
+        [
+          "2025-12-18",
+          4
+        ],
+        [
+          "2025-12-19",
+          9
+        ],
+        [
+          "2025-12-20",
+          11
+        ],
+        [
+          "2025-12-21",
+          8
+        ],
+        [
+          "2025-12-22",
+          5
+        ],
+        [
+          "2025-12-23",
+          7
+        ],
+        [
+          "2025-12-24",
+          9
+        ],
+        [
+          "2025-12-25",
+          8
+        ],
+        [
+          "2025-12-26",
+          8
+        ],
+        [
+          "2025-12-27",
+          4
+        ],
+        [
+          "2025-12-28",
+          8
+        ],
+        [
+          "2025-12-29",
+          4
+        ],
+        [
+          "2025-12-30",
+          2
+        ]
+      ]
+    },
+    {
+      "number": 34,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "satisfaction",
+      "actual": [
+        [
+          "社交",
+          4.06
+        ],
+        [
+          "自然",
+          3.63
+        ],
+        [
+          "广告",
+          3.25
+        ],
+        [
+          "推荐",
+          3.0
+        ]
+      ]
+    },
+    {
+      "number": 35,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          6
+        ]
+      ]
+    },
+    {
+      "number": 36,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "ticket_count",
+      "actual": [
+        [
+          9
+        ]
+      ]
+    },
+    {
+      "number": 37,
+      "status": "completed",
+      "verdict": "scope_risk",
+      "metric": "order_count",
+      "actual": [
+        [
+          523
+        ]
+      ]
+    },
+    {
+      "number": 38,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "item_gmv",
+      "actual": [
+        [
+          264772.08
+        ]
+      ]
+    },
+    {
+      "number": 39,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "avg_delivery",
+      "actual": [
+        [
+          10.02
+        ]
+      ]
+    },
+    {
+      "number": 40,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "item_gmv",
+      "actual": [
+        [
+          "降噪蓝牙耳机",
+          264772.08
+        ],
+        [
+          "便携投影仪",
+          54524.35
+        ],
+        [
+          "桌面蓝牙音箱",
+          24767.3
+        ]
+      ]
+    },
+    {
+      "number": 41,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "refund_rate",
+      "actual": [],
+      "message": "按品类筛选支持销量、商品销售额、毛利与毛利率，避免多件订单重复计费。"
+    },
+    {
+      "number": 42,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请补充要看的指标，例如「2025 年按月净 GMV」或「各渠道复购率」。"
+    },
+    {
+      "number": 43,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "当前口径暂不支持自定义数值条件，请按标准口径查询。"
+    },
+    {
+      "number": 44,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "net_gmv",
+      "actual": [
+        [
+          127371.66
+        ]
+      ]
+    },
+    {
+      "number": 45,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "new_users",
+      "actual": [
+        [
+          155
+        ]
+      ]
+    },
+    {
+      "number": 46,
+      "status": "completed",
+      "verdict": "mismatch",
+      "metric": "repeat_rate",
+      "actual": [
+        [
+          45.62
+        ]
+      ]
+    },
+    {
+      "number": 47,
+      "status": "completed",
+      "verdict": "scope_risk",
+      "metric": "aov",
+      "actual": [
+        [
+          477.84
+        ]
+      ]
+    },
+    {
+      "number": 48,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "conversion",
+      "actual": [
+        [
+          2.99
+        ]
+      ]
+    },
+    {
+      "number": 49,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定按月或按季度查看同比、环比趋势。"
+    },
+    {
+      "number": 50,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
+    },
+    {
+      "number": 51,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
+    },
+    {
+      "number": 52,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "同比和环比使用不同基期，请分别查看。"
+    },
+    {
+      "number": 53,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_amount",
+      "actual": [
+        [
+          "2025 Q1",
+          18855.82,
+          "2024 Q1",
+          12671.23,
+          48.81
+        ],
+        [
+          "2025 Q2",
+          19608.17,
+          "2024 Q2",
+          27953.91,
+          -29.86
+        ],
+        [
+          "2025 Q3",
+          21565.07,
+          "2024 Q3",
+          13596.48,
+          58.61
+        ],
+        [
+          "2025 Q4",
+          205166.57,
+          "2024 Q4",
+          21966.54,
+          834.0
+        ]
+      ]
+    },
+    {
+      "number": 54,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "aov",
+      "actual": [
+        [
+          "2025-10",
+          504.9,
+          "2025-09",
+          465.14,
+          8.55
+        ],
+        [
+          "2025-11",
+          498.42,
+          "2025-10",
+          504.9,
+          -1.28
+        ],
+        [
+          "2025-12",
+          474.52,
+          "2025-11",
+          498.42,
+          -4.8
+        ]
+      ]
+    },
+    {
+      "number": 55,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "repeat_rate",
+      "actual": [
+        [
+          "2025 Q1",
+          35.35,
+          "2024 Q1",
+          51.71,
+          -16.36
+        ],
+        [
+          "2025 Q2",
+          40.71,
+          "2024 Q2",
+          44.91,
+          -4.2
+        ],
+        [
+          "2025 Q3",
+          36.92,
+          "2024 Q3",
+          42.12,
+          -5.2
+        ],
+        [
+          "2025 Q4",
+          33.09,
+          "2024 Q4",
+          37.27,
+          -4.18
+        ]
+      ]
+    },
+    {
+      "number": 56,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
+    },
+    {
+      "number": 57,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "目前可筛选单个值，或按区域、渠道、品类展示全部分组。"
+    },
+    {
+      "number": 58,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "conversion",
+      "actual": [
+        [
+          "2025 Q1",
+          2.5,
+          "2024 Q4",
+          2.45,
+          0.05
+        ],
+        [
+          "2025 Q2",
+          2.46,
+          "2025 Q1",
+          2.5,
+          -0.04
+        ],
+        [
+          "2025 Q3",
+          2.51,
+          "2025 Q2",
+          2.46,
+          0.05
+        ],
+        [
+          "2025 Q4",
+          2.63,
+          "2025 Q3",
+          2.51,
+          0.12
+        ]
+      ]
+    },
+    {
+      "number": 59,
+      "status": "completed",
+      "verdict": "matched",
+      "metric": "refund_ratio",
+      "actual": [
+        [
+          "2025-01",
+          5.15,
+          "2024-01",
+          4.26,
+          0.89
+        ],
+        [
+          "2025-02",
+          5.17,
+          "2024-02",
+          5.99,
+          -0.82
+        ],
+        [
+          "2025-03",
+          3.77,
+          "2024-03",
+          2.67,
+          1.1
+        ]
+      ]
+    },
+    {
+      "number": 60,
+      "status": "clarify",
+      "verdict": "clarify",
+      "metric": "",
+      "actual": [],
+      "message": "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
+    }
+  ]
+}
