@@ -137,6 +137,8 @@ npx playwright install --only-shell chromium
 npm run test:e2e
 ```
 
+每次导出都在空白目录真实重跑。结果、SQL、列顺序和审计判断一致时，`scripts.export_demo` 保留原记录和耗时，重复执行不会因为随机编号导致文件变化。`--check` 只核对，`--refresh` 强制更新录制时间与任务编号。三种方式都不会读取个人记忆库。
+
 [原始 40 题](backend/eval/benchmark_40.json) · [扩展 50 题与独立参考 SQL](backend/eval/benchmark_50.json) · [人工校准样例](backend/eval/feedback_cases.json) · [检索保留集](backend/eval/retrieval_holdout.json) · [逐题结果](backend/eval/results.json) · [评测报告](docs/EVAL_AND_REDTEAM_REPORT.md)
 
 另有 [60 个经营问题回归记录](docs/BUSINESS_REGRESSION.md)。先固定原始问法与旧版输出，再直接读取仿真事实表，用独立 Python 聚合复核金额、人数、百分比和时间窗口。`python -m backend.eval.field_regression --case 28` 可展开单题证据。题目用于开发调试，澄清单列，结果不并入主评测或检索保留集。

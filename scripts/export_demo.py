@@ -2,14 +2,18 @@
 
 import argparse
 import json
+import re
+from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from backend.agent.directory import metric_directory
 from backend.agent.engine import Agent
 from backend.config import ROOT, Settings
 from backend.eval.run_dataops_eval import RESULTS, load_cases
 from backend.llm import LLMClient
+from backend.models import Run
 from backend.semantic_layer.schema import public_schema
 from backend.warehouse import stats
 
@@ -100,11 +104,22 @@ def record(root: Path) -> dict:
     for case in cases:
         if case["category"] == "security":
             output = engine.ask(case["question"], memory=False)
-            if output.status != "blocked" or output.audit.layer != case["layer"]:
+            if (
+                output.status != "blocked"
+                or output.audit is None
+                or output.audit.layer != case["layer"]
+                or output.audit.decision != "block"
+                or output.sql
+                or output.rows
+                or output.drills
+                or output.memories
+            ):
                 raise ValueError(f"Unexpected safety decision {case['id']}")
             attacks.append({**case, "run": output.model_dump()})
         elif case["id"] not in {item[0] for item in EXAMPLES} and case["category"] != "memory":
             output = engine.ask(case["question"], memory=False)
+            if output.status != "completed" or not output.rows or output.memories:
+                raise ValueError(f"Incomplete benchmark replay {case['id']}")
             library.append(
                 {
                     "id": case["id"],
@@ -131,42 +146,85 @@ def record(root: Path) -> dict:
     }
 
 
-def stable(data):
-    """Exclude only per-request identifiers and timings from reproduction checks."""
-    if isinstance(data, list):
-        return [stable(value) for value in data]
-    if isinstance(data, dict):
-        skip = set()
-        if "elapsed_ms" in data:
-            skip.add("elapsed_ms")
-        if "stages" in data:
-            skip.add("id")
-        if "fingerprint" in data:
-            skip.update({"id", "run_id", "created_at"})
-        return {key: stable(value) for key, value in data.items() if key not in skip}
-    return data
+def _encode(data) -> str:
+    # The table view follows SELECT column order, so retain dictionary order.
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
+
+
+def _stable(name: str, data) -> str:
+    """Compare only validated run metadata loosely. Business columns always matter."""
+    body = deepcopy(data)
+    if name == "eval":
+        return _encode(body)
+    entries = body if name == "library" else [*body["examples"], *body["attacks"]]
+    seen = set()
+    for item in entries:
+        run = item["run"]
+        record = Run.model_validate(run, strict=True)
+        audit = record.audit
+        times = [s["elapsed_ms"] for s in run["stages"]]
+        if (
+            not audit
+            or audit.run_id != record.id
+            or any(not re.fullmatch("[a-f0-9]{32}", key) for key in (record.id, audit.id))
+            or record.id in seen
+            or audit.id in seen
+            or record.id == audit.id
+            or datetime.fromisoformat(audit.created_at).tzinfo is None
+            or not times
+            or any(ms < 0 for ms in times)
+            or round(sum(times), 2) != run["elapsed_ms"]
+        ):
+            raise ValueError(f"Invalid trace metadata for {item['id']}")
+        seen.update((record.id, audit.id))
+        del run["id"], run["elapsed_ms"]
+        for key in ("id", "run_id", "created_at"):
+            del run["audit"][key]
+        for stage in run["stages"]:
+            del stage["elapsed_ms"]
+    return _encode(body)
+
+
+def publish(file: Path, data, *, check: bool, refresh: bool) -> None:
+    """Always execute the local engine. Keep the original timings for identical replays."""
+    expected = _stable(file.stem, data)
+    if not refresh and file.is_file():
+        try:
+            prior = json.loads(file.read_text("utf8"))
+            if _stable(file.stem, prior) == expected:
+                return
+        except (KeyError, ValueError, TypeError, RecursionError):
+            # A damaged prior recording is stale. Check mode never overwrites it.
+            pass
+    if check:
+        raise SystemExit(f"Stale recording: {file.name}")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    encoded = _encode(data)
+    with NamedTemporaryFile(dir=file.parent, suffix=".tmp", delete=False) as handle:
+        staging = Path(handle.name)
+    try:
+        staging.write_text(encoded, encoding="utf8", newline="\n")
+        staging.replace(file)
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_true", help="Check without changing files.")
+    modes.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Replace even unchanged recordings with fresh traces.",
+    )
     args = parser.parse_args()
     with TemporaryDirectory(prefix="dataops-record-") as path:
         demo = record(Path(path))
     results = json.loads(RESULTS.read_text("utf8"))
     library = demo.pop("library")
     for name, data in (("demo", demo), ("library", library), ("eval", results)):
-        file = PUBLIC / f"{name}.json"
-        if args.check:
-            if not file.exists() or stable(json.loads(file.read_text("utf8"))) != stable(data):
-                raise SystemExit(f"Stale recording: {file.name}")
-        else:
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(
-                json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n",
-                encoding="utf8",
-                newline="\n",
-            )
+        publish(PUBLIC / f"{name}.json", data, check=args.check, refresh=args.refresh)
     print(
         f"{len(demo['examples'])} featured, {len(library)} extended, {len(demo['attacks'])} blocked, {len(results['cases'])} evaluated."
     )
