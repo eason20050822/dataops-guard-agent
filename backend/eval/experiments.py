@@ -34,7 +34,11 @@ def ablate(agent: Agent, case: dict, variant: Variant) -> Run:
             raise Clarify("未识别指标或缺少口径。")
         # The two single-turn baselines have no decomposition step. They can answer
         # a current-period scalar, but must not be credited for unexecuted drills.
-        intent = replace(data.intent, attribution=False)
+        intent = (
+            replace(data.intent, attribution=False, comparison="")
+            if data.intent.attribution
+            else data.intent
+        )
         result.tables = list(data.context.tables)
         result.metric_id = intent.metric
         result.sql = compile_sql(intent, data.context)
