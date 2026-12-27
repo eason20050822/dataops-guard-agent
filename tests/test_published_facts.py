@@ -150,6 +150,62 @@ def test_a01_batch_and_reason_splits_are_separate_reconciliations(demo):
         _together(PLAYBOOK, batch, r["支付订单数"], *rates)
 
 
+def test_ambiguity_exercises_in_docs_match_each_branch_and_its_public_question(demo):
+    library = _read(PUBLIC / "library.json")
+    recordings = [*demo["examples"], *library]
+    entries = {r["id"]: r for r in recordings}
+    assert len(entries) == len(recordings)
+    statuses = Counter(r["run"]["status"] for r in recordings)
+    assert set(statuses) == {"completed", "clarify"}
+    _together(README, len(entries), statuses["completed"], statuses["clarify"])
+    for item in ("C01", "C02", "C03"):
+        parent = entries[item]["run"]
+        assert parent["status"] == "clarify" and not parent["rows"] and not parent["sql"]
+        assert parent["audit"]["code"] == "scope_choice"
+        for alternative, suffix in zip(parent["alternatives"], ("A", "B"), strict=True):
+            variant = entries[item + suffix]
+            assert alternative == {"question": variant["question"], "label": variant["title"]}
+            assert variant["run"]["status"] == "completed" and variant["run"]["rows"]
+    for key, doc in (("C01", PLAYBOOK), ("C02", TOUR)):
+        amounts = [
+            next(iter(entries[key + suffix]["run"]["rows"][0].values())) for suffix in ("A", "B")
+        ]
+        for page in (README, GUIDE, doc):
+            _together(page, *[f"{amount:.2f}" for amount in amounts])
+    delay = entries["C03A"]["run"]["rows"][0]["退款金额"]
+    reasons = entries["C03B"]["run"]["rows"]
+    assert delay == next(r["退款金额"] for r in reasons if r["原因"] == "履约延迟")
+    _together(README, f"{delay:.2f}", f"{delay / sum(r['退款金额'] for r in reasons):.2%}")
+
+
+def test_walkthrough_recomputes_segment_gaps_and_two_calendar_baselines():
+    rows = {r["id"]: r["run"]["rows"] for r in _read(PUBLIC / "library.json")}
+    for row in rows["X19"][-2:]:
+        a, b = row["华东退款率"], row["华南退款率"]
+        _together(GUIDE, f"{a:.2f}%", f"{b:.2f}%", f"{a - b:.2f}")
+    pair = rows["X22"][-1]
+    ads, organic = pair["广告净GMV"], pair["自然净GMV"]
+    _together(GUIDE, f"{ads:.2f}", f"{organic:.2f}", f"{organic - ads:.2f}")
+    [month] = rows["X20"]
+    current, year, prior = month["净GMV"], month["同期净GMV"], month["上期净GMV"]
+    _together(
+        GUIDE,
+        f"{current:.2f}",
+        f"{year:.2f}",
+        f"{1 - current / year:.2%}",
+        f"{prior:.2f}",
+        f"{1 - current / prior:.2%}",
+    )
+    quarter = rows["X21"][-1]
+    pct = quarter["退款率"]
+    _together(
+        GUIDE,
+        f"{pct:.2f}%",
+        f"{pct - quarter['同期退款率']:.2f}",
+        f"{pct - quarter['上期退款率']:.2f}",
+    )
+
+
 def test_copyable_sql_examples_are_runnable_through_the_normal_approval_flow(tmp_path, demo):
     """Use the exact fenced SQL a candidate might copy from each document."""
     agent = Agent(Settings(tmp_path), LLMClient(mode="local"))

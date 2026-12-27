@@ -346,6 +346,16 @@ print([(m.id, m.score) for m in bound.evidence])
 
 在 X11 的「逐月拆解」中，SQL 用 `OR` 连接两段日期条件，只查询 4–6 月和 10–12 月。[时间轴组件](../frontend/src/ask/timeline.ts)在 6 月与 10 月之间断开折线。切到表格或下载 CSV，仍只有 6 行数据。X12 同理应有 32 行。[浏览器测试](../frontend/e2e/period-pairs.spec.ts)同时核对断点、日期与导出行数。
 
+### 同一张图上两条线的分母一样吗
+
+先看[华东、华南每月退款率](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X19)。2025 年 11 月，华东退款率为 40.00%，华南为 8.63%，相差 31.37 个百分点。到 12 月，两个比例为 30.17% 和 5.38%，相差 24.79 个百分点。每个点都用**当月该区域**的支付订单数作分母，不能把两个区域的退款率求简单平均来代表整体。缺一组时留空。
+
+换到[广告和自然渠道的季度净 GMV](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X22)，差距的单位就变成了元。第四季度广告为 345,254.54 元，自然为 422,672.74 元，相差 77,418.20 元。两种对照都由[多组时间序列](../backend/agent/segment_series.py)解析。点图例可以暂时隐藏一条线，切换表格仍能看到完整数据。[双快照对照测试](../tests/test_segment_series.py)逐个核验各组的数值。
+
+还有一种常见的两条线，分别表示同一个指标对两段不同历史时期的变化。[华南 11 月净 GMV](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X20)为 108,735.84 元。上年 11 月是 119,028.42 元，同比下降 8.65%。上月是 113,998.00 元，环比下降 4.62%。打开「SQL 审计」，可以看到两次按时间编号做的左连接，分别向前找 12 个月和 1 个月。若上月缺失，仍可计算同比。
+
+[华东季度退款率](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X21)则用百分点表达两次变化。2025 Q4 退款率为 35.34%，较上年同季增加 30.13 个百分点，较本年 Q3 增加 30.04 个百分点。切换到表格，同时核对两列基期和两列差值。[双基期测试](../tests/test_dual_periods.py)与[浏览器用例](../frontend/e2e/segment-comparison.spec.ts)分别核对 SQL 和图表。
+
 ### 找到能连起来的表
 
 Schema Linking 指把问题中的概念落到真实表、字段和连接路径上。华东来自 `users.region`，实付来自 `orders.paid_amount`，净额还需要 `refunds.amount`。批次下钻额外需要 `order_items.batch_no` 和 `products.sku`。这五张表就能完成本例。
