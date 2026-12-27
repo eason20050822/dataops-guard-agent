@@ -263,10 +263,16 @@
 .kpi-ref {
   font-size: 11px;
 }
+.kpi-foot > .kpi-ref,
+.kpi-foot > .kpi-delta {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .kpi-spark {
-  position: absolute;
-  right: 17px;
-  bottom: 12px;
+  margin-left: auto;
+  flex-shrink: 1;
+  min-width: 0;
+  margin-block: -4px;
   width: min(30%, 95px);
   height: 29px;
   pointer-events: none;
@@ -568,8 +574,6 @@
   }
   .kpi-spark {
     width: 26%;
-    right: 11px;
-    bottom: 12px;
     height: 24px;
   }
   .result-pair {

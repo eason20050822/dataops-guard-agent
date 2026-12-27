@@ -3,7 +3,7 @@ import type { ArchitectureId, EvalCase, Rate, Report } from '../domain'
 export type EvaluationProps = {
   report: Report
   onAsk: (question: string) => void
-  onSecurity: () => void
+  onSecurity: (caseId: string) => void
 }
 
 export const measures = [

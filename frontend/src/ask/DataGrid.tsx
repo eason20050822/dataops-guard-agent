@@ -28,8 +28,14 @@ export default function DataGrid({ rows }: { rows: Row[] }) {
   }, [rows, sort])
   if (!rows.length) return <div className="bi-empty">暂无可展示的行</div>
   const columns = Object.keys(rows[0])
+  const batch = columns[0] === 'SKU' && columns[1] === '批次'
   return (
-    <div className="data-grid" tabIndex={0} role="region" aria-label="可排序的查询数据">
+    <div
+      className={batch ? 'data-grid batch-grid' : 'data-grid'}
+      tabIndex={0}
+      role="region"
+      aria-label="可排序的查询数据"
+    >
       <table>
         <thead>
           <tr>
@@ -50,6 +56,26 @@ export default function DataGrid({ rows }: { rows: Row[] }) {
                   >
                     {displayName(key)} <Icon size={12} />
                   </button>
+                  {batch && key === 'SKU' && (
+                    <button
+                      className="pin-extra"
+                      onClick={() =>
+                        setSort({ key: '批次', direction: sort.key === '批次' ? -sort.direction : 1 })
+                      }
+                      aria-label="按批次排序"
+                    >
+                      批次{' '}
+                      {sort.key === '批次' ? (
+                        sort.direction === 1 ? (
+                          <ArrowUp size={12} />
+                        ) : (
+                          <ArrowDown size={12} />
+                        )
+                      ) : (
+                        <ChevronsUpDown size={12} />
+                      )}
+                    </button>
+                  )}
                 </th>
               )
             })}
@@ -59,7 +85,12 @@ export default function DataGrid({ rows }: { rows: Row[] }) {
           {list.map((r, i) => (
             <tr key={i}>
               {columns.map((k) => (
-                <td key={k}>{text(r[k], k)}</td>
+                <td key={k}>
+                  {text(r[k], k)}
+                  {batch && k === 'SKU' && (
+                    <span className="pin-extra">{text(r['批次'], '批次')}</span>
+                  )}
+                </td>
               ))}
             </tr>
           ))}

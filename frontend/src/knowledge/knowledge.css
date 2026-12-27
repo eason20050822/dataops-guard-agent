@@ -486,3 +486,10 @@ button.kn-chip:hover svg {
     display: none;
   }
 }
+
+.kn-index header .kn-hint {
+  font-size: 11px;
+  color: var(--muted);
+  font-family: inherit;
+  margin-right: 8px;
+}

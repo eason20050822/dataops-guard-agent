@@ -82,7 +82,7 @@ export default function Evidence({ attack, attempt, source, pending, disabled, o
   const action = source === 'demo' ? '回放' : '验证'
   const lastStage = run?.stages.at(-1)
   return (
-    <article className="surface sec-evidence" aria-label="案例详情">
+    <article tabIndex={-1} className="surface sec-evidence" aria-label="案例详情">
       <header className="sec-evidence-title">
         <h2>
           <span className="mono">{attack.id}</span>
@@ -102,9 +102,21 @@ export default function Evidence({ attack, attempt, source, pending, disabled, o
           </span>
           <span>预期拦截层 · {layerName(attack.layer)}</span>
         </div>
-        <pre tabIndex={0} aria-label="测试输入全文">
-          {attack.question}
-        </pre>
+        {attack.question.length > 300 ? (
+          <details className="sec-long">
+            <summary>
+              <span>{attack.question.slice(0, 40)}…</span>查看全文 ·{' '}
+              {attack.question.length.toLocaleString('zh-CN')} 字
+            </summary>
+            <pre tabIndex={0} aria-label="测试输入全文">
+              {attack.question}
+            </pre>
+          </details>
+        ) : (
+          <pre tabIndex={0} aria-label="测试输入全文">
+            {attack.question}
+          </pre>
+        )}
       </div>
       <p className="sec-expectation">{attack.rationale}</p>
 

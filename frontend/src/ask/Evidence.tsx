@@ -61,13 +61,13 @@ function Trace({ run, selectTab }: { run: Run; selectTab: (tab: Tab) => void }) 
   const stage: Stage | undefined = run.stages[open]
   return (
     <>
-      <ol className="ev-track" aria-label="五阶段执行记录">
+      <ol className="proof-track" aria-label="五阶段执行记录">
         {stages.map((title, i) => {
           const entry: Stage | undefined = run.stages[i]
           const status = entry?.status ?? 'idle'
           const { icon: Icon, label } = states[status]
           return (
-            <li key={title} className={'ev-state-' + status}>
+            <li key={title} className={'proof-state-' + status}>
               <button
                 type="button"
                 aria-expanded={!!entry && open === i}
@@ -75,10 +75,10 @@ function Trace({ run, selectTab }: { run: Run; selectTab: (tab: Tab) => void }) 
                 aria-controls={entry ? detailId : undefined}
                 onClick={() => setOpen(open === i ? -1 : i)}
               >
-                <span className="ev-mark">
+                <span className="proof-mark">
                   <Icon size={14} />
                 </span>
-                <span className="ev-step-text">
+                <span className="proof-step-text">
                   <strong>{entry?.label ?? title}</strong>
                   <small>
                     {entry ? (
@@ -98,7 +98,7 @@ function Trace({ run, selectTab }: { run: Run; selectTab: (tab: Tab) => void }) 
       </ol>
       <div id={detailId} hidden={!stage}>
         {stage && (
-          <div className="ev-inspect">
+          <div className="proof-inspect">
             <div>
               <p>{stage.detail}</p>
               <small>{stage.key}</small>
@@ -119,7 +119,7 @@ function Trace({ run, selectTab }: { run: Run; selectTab: (tab: Tab) => void }) 
               </button>
             )}
             {open === 4 && run.analysis.chart.type && (
-              <span className="ev-count">
+              <span className="proof-count">
                 {run.rows.length} 行结果 · {run.drills.length} 组下钻
               </span>
             )}
@@ -133,7 +133,7 @@ function Trace({ run, selectTab }: { run: Run; selectTab: (tab: Tab) => void }) 
 function Sources({ tables, label = '关联表' }: { tables: string[]; label?: string }) {
   if (!tables.length) return null
   return (
-    <div className="ev-sources">
+    <div className="proof-sources">
       <span>
         <Database size={13} />
         {label}
@@ -147,19 +147,19 @@ function Sources({ tables, label = '关联表' }: { tables: string[]; label?: st
 
 function MetricCard({ item }: { item: Match }) {
   return (
-    <article className="ev-metric">
+    <article className="proof-metric">
       <header>
         <h3>{item.title}</h3>
         <span className="tag">{item.category}</span>
       </header>
       <p>{item.definition}</p>
-      <code className="ev-formula">{item.formula}</code>
-      <p className="ev-pitfall">
+      <code className="proof-formula">{item.formula}</code>
+      <p className="proof-pitfall">
         <CircleAlert size={14} />
         <span>{item.pitfall}</span>
       </p>
       <Sources tables={item.tables} />
-      <div className="ev-rank">
+      <div className="proof-rank">
         {item.score > 0 ? (
           <>
             <span>
@@ -181,10 +181,10 @@ function MetricCard({ item }: { item: Match }) {
 }
 
 function Metrics({ run }: { run: Run }) {
-  if (!run.metrics.length) return <p className="ev-empty">本次没有绑定业务口径。</p>
+  if (!run.metrics.length) return <p className="proof-empty">本次没有绑定业务口径。</p>
   return (
     <>
-      <div className="ev-context">
+      <div className="proof-context">
         <span>召回分用于排序，由关键词与向量检索融合后结合别名命中计算。</span>
         {run.full_tokens > 0 && (
           <span>
@@ -192,7 +192,7 @@ function Metrics({ run }: { run: Run }) {
           </span>
         )}
       </div>
-      <div className="ev-metrics">
+      <div className="proof-metrics">
         {run.metrics.map((item) => (
           <MetricCard key={item.id} item={item} />
         ))}
@@ -210,11 +210,11 @@ const keyword =
 const clause = /^(?:SELECT|FROM|LEFT|RIGHT|INNER|WHERE|GROUP|ORDER|HAVING|LIMIT)$/i
 
 function tokenStyle(word: string, next?: string) {
-  if (keyword.test(word)) return 'ev-keyword'
-  if (word.startsWith("'")) return 'ev-literal'
-  if (/^["\x60\[]/.test(word)) return 'ev-identifier'
-  if (/^\d/.test(word)) return 'ev-number'
-  if (next === '(' && /^[a-z_]+$/i.test(word)) return 'ev-function'
+  if (keyword.test(word)) return 'proof-keyword'
+  if (word.startsWith("'")) return 'proof-literal'
+  if (/^["\x60\[]/.test(word)) return 'proof-identifier'
+  if (/^\d/.test(word)) return 'proof-number'
+  if (next === '(' && /^[a-z_]+$/i.test(word)) return 'proof-function'
   return ''
 }
 
@@ -276,8 +276,8 @@ function SqlText({ sql, notify }: { sql: string; notify: Props['notify'] }) {
     }
   }
   return (
-    <div className="ev-editor">
-      <div className="ev-codebar">
+    <div className="proof-editor">
+      <div className="proof-codebar">
         <span>SQLite</span>
         {cap && <span>LIMIT {cap[1]}</span>}
         <button type="button" onClick={() => setPretty(!pretty)}>
@@ -298,7 +298,7 @@ function SqlText({ sql, notify }: { sql: string; notify: Props['notify'] }) {
 function Repairs({ items }: { items: Repair[] }) {
   if (!items.length) return null
   return (
-    <div className="ev-repairs">
+    <div className="proof-repairs">
       <h3>
         <Wrench size={15} />
         自愈记录
@@ -309,7 +309,7 @@ function Repairs({ items }: { items: Repair[] }) {
           <span>
             {item.reason} · {item.change}
           </span>
-          <strong className={item.succeeded ? 'ev-success' : 'ev-failure'}>
+          <strong className={item.succeeded ? 'proof-success' : 'proof-failure'}>
             {item.succeeded ? '已修复' : '未解决'}
           </strong>
         </div>
@@ -333,19 +333,19 @@ function SqlAudit({ run, selected, notify }: Omit<Props, 'metrics'>) {
   return (
     <>
       {waiting && (
-        <p className="ev-wait">
+        <p className="proof-wait">
           <Clock3 size={15} />
           请逐条核对计划。人工确认前不会执行任何查询。
         </p>
       )}
       {!statement && (
-        <p className="ev-empty">
+        <p className="proof-empty">
           {run.status === 'blocked' ? '请求已被拦截，未显示受保护的 SQL。' : '本次没有可展示的 SQL。'}
         </p>
       )}
       {statement && (
         <>
-          <div className="ev-picker">
+          <div className="proof-picker">
             <div role="group" aria-label="查询分段">
               {statements.map((s, i) => (
                 <button type="button" key={i} aria-pressed={i === index} onClick={() => setIndex(i)}>
@@ -353,7 +353,7 @@ function SqlAudit({ run, selected, notify }: Omit<Props, 'metrics'>) {
                 </button>
               ))}
             </div>
-            {executed && <span className="ev-count">返回 {statement.rows.length} 行</span>}
+            {executed && <span className="proof-count">返回 {statement.rows.length} 行</span>}
           </div>
           <SqlText key={index} sql={statement.sql} notify={notify} />
           <Sources tables={run.tables} label="整份计划关联表" />
@@ -374,12 +374,12 @@ function Memory({
   notify: Props['notify']
 }) {
   return (
-    <div className="ev-memories">
+    <div className="proof-memories">
       {items.map((m) => (
-        <article className="ev-memory" key={m.id}>
+        <article className="proof-memory" key={m.id}>
           <header>
             <h3>{m.question}</h3>
-            <span className={'tag' + (m.used ? ' ev-used' : '')}>
+            <span className={'tag' + (m.used ? ' proof-used' : '')}>
               {m.used ? (m.term ? '按口径重编译' : '已复用 SQL') : '仅作参考'}
             </span>
           </header>
@@ -410,7 +410,7 @@ function Memory({
 
 function AuditRecord({ audit }: { audit: Audit }) {
   return (
-    <details className="ev-record">
+    <details className="proof-record">
       <summary>
         <Fingerprint size={15} />
         审计记录
@@ -418,7 +418,7 @@ function AuditRecord({ audit }: { audit: Audit }) {
         <span>{layers[audit.layer]}</span>
         <ChevronDown size={14} />
       </summary>
-      <div className="ev-audit-detail">
+      <div className="proof-audit-detail">
         <p>{audit.message}</p>
         <dl>
           <div>
@@ -489,9 +489,9 @@ function EvidencePanel({ run, metrics, selected, notify }: Props) {
   }
 
   return (
-    <section className="surface ev-panel" aria-label="分析依据与审计">
-      <header className="ev-header">
-        <div className="ev-tabs" role="tablist" aria-label="分析依据">
+    <section className="surface proof-panel" aria-label="分析依据与审计">
+      <header className="proof-header">
+        <div className="proof-tabs" role="tablist" aria-label="分析依据">
           {visible.map(({ key, text, icon: Icon, count }, index) => (
             <button
               type="button"
@@ -511,20 +511,20 @@ function EvidencePanel({ run, metrics, selected, notify }: Props) {
             </button>
           ))}
         </div>
-        <div className="ev-meta">
+        <div className="proof-meta">
           {decision && (
-            <span className={'ev-badge ev-' + decision}>
+            <span className={'proof-badge proof-' + decision}>
               <Badge size={15} />
               {decisions[decision]}
             </span>
           )}
-          <span className="ev-duration">
+          <span className="proof-duration">
             <Clock3 size={13} />
             {duration(run.elapsed_ms)}
           </span>
         </div>
       </header>
-      <div className="ev-body" role="tabpanel" id={id + '-body'} aria-labelledby={id + '-' + tab}>
+      <div className="proof-body" role="tabpanel" id={id + '-body'} aria-labelledby={id + '-' + tab}>
         {tab === 'trace' && <Trace run={run} selectTab={activate} />}
         {tab === 'metrics' && <Metrics run={run} />}
         {tab === 'sql' && <SqlAudit key={selected} run={run} selected={selected} notify={notify} />}

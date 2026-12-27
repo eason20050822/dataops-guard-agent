@@ -23,7 +23,7 @@ test('first-party static replay, five stages and order-level drill evidence', as
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/#/ask')
   await expect(page.locator('.kpi-value').first()).toHaveText('¥382,137.53')
-  await expect(page.locator('.ev-track li')).toHaveCount(5)
+  await expect(page.locator('.proof-track li')).toHaveCount(5)
   await expect(page.locator('.bi-canvas .recharts-surface')).toBeVisible()
   await page.getByRole('button', { name: '回放分析' }).click()
   await expect(page.getByRole('status', { name: '分析进度' })).toContainText('正在回放')
@@ -42,7 +42,7 @@ test('first-party static replay, five stages and order-level drill evidence', as
   await page.getByRole('button', { name: '复制原文' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('ROW_NUMBER()')
   await page.getByRole('tab', { name: '业务口径' }).click()
-  await expect(page.locator('.ev-metric').first()).toContainText('净 GMV')
+  await expect(page.locator('.proof-metric').first()).toContainText('净 GMV')
   await page.getByRole('tab', { name: '执行轨迹' }).click()
   const select = page.getByLabel('切换分析维度')
   await select.selectOption({ label: '退款原因' })
@@ -76,7 +76,7 @@ test('six presets match their recordings, custom questions are never fabricated'
       .click()
     await expect(page.getByLabel('输入经营问题')).toHaveValue(sample.question)
     await expect(page.locator('.result-pair')).toBeVisible()
-    await expect(page.locator('.ev-track li')).toHaveCount(5)
+    await expect(page.locator('.proof-track li')).toHaveCount(5)
     const selector = sample.run.analysis.chart.type === 'pie' ? '.bi-donut' : '.bi-canvas'
     await expect(page.locator(selector + ' .recharts-surface')).toBeVisible()
     await page.getByRole('button', { name: '表格视图' }).click()
@@ -115,7 +115,7 @@ test('narrow viewports keep chart and tabs usable', async ({ page }) => {
   for (const width of [320, 390, 768, 1024, 1280, 1600]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/#/ask')
-    await expect(page.locator('.ev-track')).toBeVisible()
+    await expect(page.locator('.proof-track')).toBeVisible()
     await page.getByRole('tab', { name: 'SQL 审计' }).click()
     await expect(page.locator('pre[aria-label="SQL 代码"]')).toBeVisible()
     expect(

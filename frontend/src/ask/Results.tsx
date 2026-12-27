@@ -62,8 +62,8 @@ function MetricTile({ item, run, index }: { item: Indicator; run: Run; index: nu
         ) : (
           <span>{item.hint || '查询范围内'}</span>
         )}
+        {points.length > 2 && <Spark values={points} positive={gain !== false} />}
       </div>
-      {points.length > 2 && <Spark values={points} positive={gain !== false} />}
     </article>
   )
 }
@@ -113,7 +113,19 @@ function Summary({ run, choose }: { run: Run; choose: (index: number) => void })
                 Number(s['退款额占比']),
               ],
             ].map(([id, label, ratio]) => (
-              <button key={id} onClick={() => choose(Number(id) + 1)} title="查看对应明细">
+              <button
+                key={id}
+                onClick={(event) => {
+                  choose(Number(id) + 1)
+                  const block = event.currentTarget
+                    .closest('.result-pair')
+                    ?.querySelector<HTMLElement>('.visualization')
+                  if (window.matchMedia('(max-width: 880px)').matches) {
+                    requestAnimationFrame(() => block?.scrollIntoView({ block: 'center' }))
+                  }
+                }}
+                title="查看对应明细"
+              >
                 <span>
                   {label}
                   <ChevronRight size={12} />

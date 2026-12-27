@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 
@@ -14,14 +14,16 @@ export default function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
     dialog.showModal()
     const old = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       dialog.close()
       document.body.style.overflow = old
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true })
     }
   }, [])
   return (

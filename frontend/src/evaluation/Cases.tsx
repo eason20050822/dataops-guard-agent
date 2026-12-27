@@ -61,7 +61,7 @@ function Preview({ title, columns, rows, count }: PreviewProps) {
       <p>
         {title}
         <span>
-          {count} 行{count > rows.length && ' · 仅展示前 ' + rows.length + ' 行'}
+          {count} 行{count > rows.length && ' · 展示 ' + rows.length + ' 行'}
         </span>
       </p>
       {rows.length > 0 ? (
@@ -157,7 +157,7 @@ function OutcomeDetails({ result, item }: { result: Outcome; item: EvalCase }) {
                   count={result.actual_count ?? 0}
                 />
               </div>
-              <p>评分比较完整结果集。无排序要求时，两侧预览的行序可能不同。</p>
+              <p>评分核对完整结果集。无序分组按维度对齐预览，排名与趋势保留原顺序。</p>
             </>
           )}
           {result.sql && (
@@ -193,12 +193,17 @@ function CaseDetail({ report, item, onAsk, onSecurity }: CaseProps) {
             {item.id} · {categories[item.category]}
           </strong>
           <p>{item.rationale}</p>
+          {item.id === 'M11' && report.version !== 'v1' && (
+            <p>
+              本次两份快照的活动均有成交。当前口径还将零成交活动的支出计入分母，已用单独的手算账本检验。
+            </p>
+          )}
         </div>
         {item.category !== 'memory' && (
           <button
             type="button"
             className="btn"
-            onClick={security ? onSecurity : () => onAsk(item.question)}
+            onClick={security ? () => onSecurity(item.id) : () => onAsk(item.question)}
           >
             {security ? '打开安全演练' : '在问数台打开'} <ArrowUpRight size={15} />
           </button>

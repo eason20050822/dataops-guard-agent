@@ -195,6 +195,8 @@ export interface Outcome {
   actual?: Scalar[][]
   expected_count?: number
   actual_count?: number
+  preview?: Row[]
+  secondary_preview?: Row[]
   consistent?: boolean
 }
 export interface EvalCase {
@@ -222,7 +224,34 @@ export interface Report {
     ArchitectureId,
     { passed: boolean; attempts: number; detail: string }
   >)[]
-  memory?: { cold: Rate; warm: Rate; curve: { count: number; accuracy: number }[]; controls: Rate }
+  memory?: {
+    cold: Rate
+    warm: Rate
+    controls: Rate
+    control_cases: { name: string; question: string; passed: boolean }[]
+    all_cold: Rate
+    all_warm: Rate
+    core_replay: { ex: Rate; unchanged: Rate }
+    curve: {
+      count: number
+      accuracy: number
+      term?: string
+      correct: string[]
+      both: Rate
+    }[]
+    examples: {
+      id: string
+      term: string
+      metric: string
+      training_question: string
+      training_sql: string
+      question: string
+      cold: string
+      cold_passed: boolean
+      recompiled: boolean
+      paired: boolean
+    }[]
+  }
   history?: {
     version: string
     total: number

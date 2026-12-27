@@ -5,6 +5,7 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
+  LabelList,
   Line,
   Pie,
   PieChart,
@@ -185,6 +186,21 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
   if (config.type === 'pie') return <Donut rows={rows} config={config} />
   const series = config.series
   const line = config.type === 'line'
+  // Bars encode magnitude by length. Include the origin even when every
+  // observation happens to be positive (or every contribution is negative).
+  const values = rows.flatMap((r) => series.map((k) => Number(r[k]))).filter(Number.isFinite)
+  const floor = !line && values.every((v) => v >= 0) ? 0 : 'auto'
+  const ceiling = !line && values.some((v) => v < 0) && values.every((v) => v <= 0) ? 0 : 'auto'
+  const ranked =
+    !line &&
+    series.length === 1 &&
+    ['商品', 'SKU', '活动', '批次'].includes(config.x) &&
+    values.every((v) => v >= 0)
+  const buckets = rows.map((r) => String(r[config.x]))
+  const shortMonths =
+    buckets.length <= 6 &&
+    buckets.every((x) => /^\d{4}-\d{2}$/.test(x)) &&
+    new Set(buckets.map((x) => x.slice(0, 4))).size === 1
   const years = new Set(rows.map((r) => String(r[config.x]).slice(0, 4)))
   const format = (x: unknown) =>
     years.size > 1 && /^\d{4}-\d{2}$/.test(String(x))
@@ -193,7 +209,12 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
   return (
     <div className="bi-chart">
       <div className="bi-legend">
-        <span>{config.unit ? '单位 · ' + config.unit : ''}</span>
+        {config.unit && (
+          <span>
+            <span className="unit-label">单位 · </span>
+            {config.unit}
+          </span>
+        )}
         {series.map((name, i) => (
           <button
             key={name}
@@ -217,83 +238,147 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
         ))}
       </div>
       <div
-        className="bi-canvas"
+        className={ranked ? 'bi-canvas rank-bars' : 'bi-canvas'}
         role="img"
         aria-label={config.title + '，共 ' + rows.length + ' 组数据'}
       >
-        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1}>
-          <ComposedChart data={rows} margin={{ top: 10, right: 15, left: -3, bottom: 0 }} barGap={5}>
-            <defs>
-              <linearGradient x1="0" y1="0" x2="0" y2="1" id={gradient}>
-                <stop offset="0%" stopColor={getColor(series[0], 0)} stopOpacity={0.19} />
-                <stop offset="100%" stopColor={getColor(series[0], 0)} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid vertical={false} stroke="#2b3440" strokeDasharray="4 5" />
-            <XAxis
-              dataKey={config.x}
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 11.5, fill: '#91a0b3' }}
-              tickMargin={12}
-              height={31}
-              tickFormatter={format}
-              minTickGap={13}
-              interval="preserveStartEnd"
-              padding={line ? { left: 8, right: 10 } : undefined}
-            />
-            <YAxis
-              width={49}
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 11.5, fill: '#91a0b3' }}
-              tickFormatter={shortNumber}
-              tickMargin={7}
-              tickCount={5}
-              domain={['auto', 'auto']}
-            />
-            <Tooltip
-              cursor={line ? { stroke: '#506174', strokeDasharray: '3 3' } : { fill: '#829dbe0e' }}
-              content={({ active, payload }) => (
-                <ChartTip active={active} payload={payload} unit={config.unit} axis={config.x} />
-              )}
-            />
-            {series.map((name, i) => {
-              const color = getColor(name, i)
-              const common = {
-                dataKey: name,
-                name,
-                hide: hidden.includes(name),
-                isAnimationActive: false,
-              }
-              if (!line)
-                return (
-                  <Bar key={name} {...common} radius={[5, 5, 0, 0]} fill={color} maxBarSize={54} />
-                )
-              const props = {
-                ...common,
-                stroke: color,
-                strokeWidth: i ? 2 : 2.8,
-                activeDot: { r: 5, fill: color, stroke: '#152027', strokeWidth: 2 },
-                dot:
-                  rows.length <= 12
-                    ? { r: 3.5, fill: '#141c23', stroke: color, strokeWidth: 2 }
-                    : (false as const),
-              }
-              return i === 0 ? (
-                <Area
-                  key={name}
-                  {...props}
-                  type="monotone"
-                  fill={'url(#' + gradient + ')'}
-                  fillOpacity={1}
+        {ranked ? (
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            minWidth={0}
+            minHeight={Math.max(155, rows.length * 31 + 24)}
+          >
+            <ComposedChart
+              data={rows}
+              layout="vertical"
+              margin={{ top: 2, right: 54, bottom: 0, left: -2 }}
+            >
+              <CartesianGrid horizontal={false} stroke="#2b3440" strokeDasharray="4 5" />
+              <XAxis
+                type="number"
+                domain={[0, 'auto']}
+                tickFormatter={shortNumber}
+                tickCount={4}
+                height={24}
+                tick={{ fontSize: 11, fill: '#91a0b3' }}
+                axisLine={false}
+                tickLine={false}
+                tickMargin={8}
+              />
+              <YAxis
+                type="category"
+                dataKey={config.x}
+                interval={0}
+                width={Math.min(120, Math.max(67, ...buckets.map((x) => x.length * 12 + 14)))}
+                tick={{ fontSize: 11.5, fill: '#bfccda' }}
+                tickLine={false}
+                axisLine={false}
+              />
+              <Tooltip
+                isAnimationActive={false}
+                cursor={{ fill: '#829dbe0e' }}
+                content={({ active, payload }) => (
+                  <ChartTip active={active} payload={payload} unit={config.unit} axis={config.x} />
+                )}
+              />
+              <Bar
+                dataKey={series[0]}
+                fill={getColor(series[0], 0)}
+                radius={[0, 4, 4, 0]}
+                maxBarSize={21}
+                isAnimationActive={false}
+              >
+                <LabelList
+                  dataKey={series[0]}
+                  position="right"
+                  offset={6}
+                  fontSize={10.5}
+                  fill="#c8d5df"
+                  formatter={(v: unknown) => shortNumber(Number(v))}
                 />
-              ) : (
-                <Line key={name} {...props} type="monotone" />
-              )
-            })}
-          </ComposedChart>
-        </ResponsiveContainer>
+              </Bar>
+            </ComposedChart>
+          </ResponsiveContainer>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1}>
+            <ComposedChart
+              data={rows}
+              margin={{ top: 10, right: 15, left: -3, bottom: 0 }}
+              barGap={5}
+            >
+              <defs>
+                <linearGradient x1="0" y1="0" x2="0" y2="1" id={gradient}>
+                  <stop offset="0%" stopColor={getColor(series[0], 0)} stopOpacity={0.19} />
+                  <stop offset="100%" stopColor={getColor(series[0], 0)} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid vertical={false} stroke="#2b3440" strokeDasharray="4 5" />
+              <XAxis
+                dataKey={config.x}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11.5, fill: '#91a0b3' }}
+                tickMargin={12}
+                height={31}
+                tickFormatter={format}
+                minTickGap={13}
+                interval={shortMonths ? 0 : 'preserveStartEnd'}
+                padding={line ? { left: 8, right: 10 } : undefined}
+              />
+              <YAxis
+                width={49}
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11.5, fill: '#91a0b3' }}
+                tickFormatter={shortNumber}
+                tickMargin={7}
+                tickCount={5}
+                domain={[floor, ceiling]}
+              />
+              <Tooltip
+                cursor={line ? { stroke: '#506174', strokeDasharray: '3 3' } : { fill: '#829dbe0e' }}
+                content={({ active, payload }) => (
+                  <ChartTip active={active} payload={payload} unit={config.unit} axis={config.x} />
+                )}
+              />
+              {series.map((name, i) => {
+                const color = getColor(name, i)
+                const common = {
+                  dataKey: name,
+                  name,
+                  hide: hidden.includes(name),
+                  isAnimationActive: false,
+                }
+                if (!line)
+                  return (
+                    <Bar key={name} {...common} radius={[5, 5, 0, 0]} fill={color} maxBarSize={54} />
+                  )
+                const props = {
+                  ...common,
+                  stroke: color,
+                  strokeWidth: i ? 2 : 2.8,
+                  activeDot: { r: 5, fill: color, stroke: '#152027', strokeWidth: 2 },
+                  dot:
+                    rows.length <= 12
+                      ? { r: 3.5, fill: '#141c23', stroke: color, strokeWidth: 2 }
+                      : (false as const),
+                }
+                return i === 0 ? (
+                  <Area
+                    key={name}
+                    {...props}
+                    type="monotone"
+                    fill={'url(#' + gradient + ')'}
+                    fillOpacity={1}
+                  />
+                ) : (
+                  <Line key={name} {...props} type="monotone" />
+                )
+              })}
+            </ComposedChart>
+          </ResponsiveContainer>
+        )}
       </div>
     </div>
   )

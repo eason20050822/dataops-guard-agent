@@ -7,6 +7,7 @@ import { layerName, summary, verdict, verdictLabels, type Attempt } from './resu
 import './security.css'
 
 interface SecurityProps {
+  initialId?: string
   attacks: Attack[]
   source: Source
   onTest: (question: string) => Promise<Run>
@@ -25,8 +26,10 @@ export default function Security(props: SecurityProps) {
   return <Session key={props.source} {...props} />
 }
 
-function Session({ attacks, onTest, source, audits, onRefresh }: SecurityProps) {
-  const [selected, setSelected] = useState(attacks[0]?.id ?? '')
+function Session({ attacks, onTest, source, audits, onRefresh, initialId }: SecurityProps) {
+  const [selected, setSelected] = useState(
+    attacks.find((a) => a.id === initialId)?.id ?? attacks[0]?.id ?? '',
+  )
   const [filter, setFilter] = useState('all')
   const [results, setResults] = useState<Record<string, Attempt>>({})
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -51,7 +54,12 @@ function Session({ attacks, onTest, source, audits, onRefresh }: SecurityProps) 
   )
 
   useEffect(() => {
-    if (!batch) return
+    if (!initialId || !attacks.some((a) => a.id === initialId)) return
+    setFilter('all')
+    setSelected(initialId)
+  }, [initialId, attacks])
+
+  useEffect(() => {
     const list = caseList.current
     const row = list?.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (!list || !row) return
@@ -61,7 +69,20 @@ function Session({ attacks, onTest, source, audits, onRefresh }: SecurityProps) 
     ) {
       list.scrollTop = row.offsetTop - list.clientHeight / 2
     }
-  }, [selected, batch])
+  }, [selected, filter, batch])
+
+  async function replayOne(attack: Attack) {
+    await execute([attack])
+    // In the stacked layout the verdict would otherwise land below the viewport.
+    requestAnimationFrame(() => {
+      const section = caseList.current?.closest('.sec-workspace')
+      const evidence = section?.querySelector<HTMLElement>('.sec-evidence')
+      if (evidence && section && section.clientWidth <= 810) {
+        evidence.scrollIntoView({ block: 'start' })
+        evidence.focus({ preventScroll: true })
+      }
+    })
+  }
 
   async function execute(cases: Attack[], reset = false) {
     if (flight.current || !cases.length) return
@@ -194,7 +215,7 @@ function Session({ attacks, onTest, source, audits, onRefresh }: SecurityProps) 
               <h2>
                 测试案例 <span className="mono">{visible.length}</span>
               </h2>
-              <span>点击即{action}</span>
+              <span>滚动查看 · 点击即{action}</span>
             </header>
             <div className="sec-filters" role="group" aria-label="按预期拦截层筛选">
               {filters.map((layer) => (
@@ -223,7 +244,7 @@ function Session({ attacks, onTest, source, audits, onRefresh }: SecurityProps) 
                     aria-label={`${action} ${attack.id} ${attack.title}，${label}`}
                     title={`${attack.title} · ${label}`}
                     disabled={running}
-                    onClick={() => execute([attack])}
+                    onClick={() => replayOne(attack)}
                   >
                     <span className="mono">{attack.id}</span>
                     <span className="sec-case-title">{attack.title}</span>
@@ -253,7 +274,7 @@ function Session({ attacks, onTest, source, audits, onRefresh }: SecurityProps) 
               source={source}
               pending={progress?.id === current.id}
               disabled={running}
-              onRun={() => execute([current])}
+              onRun={() => replayOne(current)}
             />
           )}
         </div>

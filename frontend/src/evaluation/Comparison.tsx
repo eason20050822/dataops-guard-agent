@@ -13,6 +13,7 @@ import {
 } from 'recharts'
 import type { Architecture, Rate, Report } from '../domain'
 import { delta, fraction, measures, models, percent } from './metrics'
+import MemoryReplay from './MemoryReplay'
 
 type Summary = Pick<Architecture, (typeof measures)[number]['key']>
 type Series = { name: string; color: string; rates: Summary }
@@ -214,7 +215,9 @@ function Memory({ memory }: { memory: NonNullable<Report['memory']> }) {
   const { cold, warm, controls, curve } = memory
   return (
     <div className="ev-memory">
-      <p className="ev-caption">换时间和地区回访团队叫法，纠偏后准确率{delta(cold, warm)}。</p>
+      <p className="ev-caption">
+        确认团队叫法后换条件复测，{cold.total} 道回访题的准确率{delta(cold, warm)}。
+      </p>
       <div className="ev-pair">
         <MemoryScore name="冷启动" rate={cold} />
         <ArrowRight size={17} />
@@ -298,7 +301,10 @@ export default function Comparison({ report }: { report: Report }) {
           )}
         </header>
         {showMemory && report.memory ? (
-          <Memory memory={report.memory} />
+          <>
+            <Memory memory={report.memory} />
+            <MemoryReplay report={report} memory={report.memory} />
+          </>
         ) : (
           <Budget architectures={report.architectures} />
         )}

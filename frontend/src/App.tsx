@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   BookOpen,
@@ -125,6 +125,43 @@ function modeInfo(close: () => void) {
 export default function App() {
   const [{ view, params }, setNav] = useState(route)
   const [rail, setRail] = useState(false)
+  const panel = useRef<HTMLElement>(null)
+  const menuTrigger = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (!rail) return
+    const previous = document.body.style.overflow
+    const trigger = menuTrigger.current
+    const menu = panel.current
+    const desktop = window.matchMedia('(min-width: 1001px)')
+    const onResize = () => {
+      if (desktop.matches) setRail(false)
+    }
+    desktop.addEventListener('change', onResize)
+    document.body.style.overflow = 'hidden'
+    menu?.querySelector<HTMLElement>('.rail-close')?.focus()
+    function contain(event: KeyboardEvent) {
+      if (event.key !== 'Tab' || !menu) return
+      const elements = [
+        ...menu.querySelectorAll<HTMLElement>('a[href],button:not(:disabled)'),
+      ].filter((el) => el.offsetWidth > 0)
+      const first = elements[0],
+        last = elements.at(-1)
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first?.focus()
+      }
+    }
+    menu?.addEventListener('keydown', contain)
+    return () => {
+      document.body.style.overflow = previous
+      desktop.removeEventListener('change', onResize)
+      menu?.removeEventListener('keydown', contain)
+      queueMicrotask(() => trigger?.focus({ preventScroll: true }))
+    }
+  }, [rail])
   const [data, setData] = useState<Demo>()
   const [more, setMore] = useState<Example[]>([])
   const [report, setReport] = useState<Report>()
@@ -265,10 +302,22 @@ export default function App() {
   return (
     <div className="desk">
       {rail && (
-        <button className="rail-backdrop" aria-label="收起侧栏" onClick={() => setRail(false)} />
+        <button
+          className="rail-backdrop"
+          tabIndex={-1}
+          aria-label="收起侧栏"
+          onClick={() => setRail(false)}
+        />
       )}
-      <aside className={'rail' + (rail ? ' open' : '')}>
-        <div className="brand">
+      <aside
+        id="main-navigation"
+        ref={panel}
+        aria-label="工作区导航"
+        role={rail ? 'dialog' : undefined}
+        aria-modal={rail || undefined}
+        className={'rail' + (rail ? ' open' : '')}
+      >
+        <div className="brand" onClick={() => setRail(false)}>
           <a href="#/ask" aria-label="DataOps 首页">
             <img src="./guard.svg" alt="" />
           </a>
@@ -333,10 +382,13 @@ export default function App() {
           </a>
         </div>
       </aside>
-      <div className="frame">
+      <div className="frame" inert={rail}>
         <header className="mast">
           <button
             className="icon-btn menu-mobile"
+            ref={menuTrigger}
+            aria-controls="main-navigation"
+            aria-expanded={rail}
             onClick={() => setRail(true)}
             aria-label="打开导航"
           >
@@ -387,6 +439,7 @@ export default function App() {
             )}
             {view === 'security' && (
               <Security
+                initialId={params.get('case')?.toUpperCase()}
                 source={source}
                 attacks={data.attacks}
                 audits={audit}
@@ -411,8 +464,8 @@ export default function App() {
                 <Evaluation
                   report={report}
                   onAsk={requestOpen}
-                  onSecurity={() => {
-                    location.hash = '/security'
+                  onSecurity={(id) => {
+                    location.hash = '/security?case=' + encodeURIComponent(id)
                   }}
                 />
               ) : reportProblem ? (

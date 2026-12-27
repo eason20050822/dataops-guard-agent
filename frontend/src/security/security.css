@@ -261,6 +261,7 @@
   background: rgb(245 193 121 / 8%);
 }
 .sec-evidence {
+  scroll-margin-top: 70px;
   padding: 18px 22px;
 }
 .sec-evidence-title h2 {
@@ -731,4 +732,21 @@
   .sec-log-detail {
     padding-inline: 14px;
   }
+}
+
+.sec-long summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.sec-long summary span {
+  display: block;
+  color: var(--text);
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+.sec-long[open] summary span {
+  display: none;
 }

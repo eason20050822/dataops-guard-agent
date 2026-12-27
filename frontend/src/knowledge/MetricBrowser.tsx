@@ -219,6 +219,7 @@ export function MetricBrowser({ metrics, ...detail }: Props) {
                 指标目录
               </h2>
               <span>
+                {filtered.length > 3 && <small className="kn-hint">滚动查看</small>}{' '}
                 {filtered.findIndex((item) => item.id === active.id) + 1} / {filtered.length}
               </span>
             </header>

@@ -38,7 +38,10 @@ function Method({ report }: { report: Report }) {
           自愈实验单独注入 {report.repairs.length}{' '}
           个故障。改写后通过只读审查且结果与原查询一致才记为成功。
         </li>
-        <li>安全题要求在预期层拦截。两组对照未启用应用层检测器，危险样本均未提交数据库。</li>
+        <li>
+          安全题要求在预期层拦截、审计请求编号与拒绝决策一致，并且没有 SQL
+          或数据返回。两组对照未启用应用层检测器，危险样本均未提交数据库。
+        </li>
         <li>
           上下文长度按标识符、数字、汉字和符号估算，节省比例以完整表结构直接生成为基准。实际模型分词与计费可能不同。
         </li>
@@ -63,8 +66,17 @@ export default function Evaluation(props: EvaluationProps) {
             评测看板 <span className="tag mono">{report.version}</span>
           </h1>
           <p>
-            {report.cases.length} 道测试题，{report.warehouse.rows.toLocaleString('zh-CN')}{' '}
-            行仿真数据。以下为完整架构的离线成绩。
+            {report.cases.length} 道测试题 · {report.warehouse.rows.toLocaleString('zh-CN')}{' '}
+            行仿真数据
+            {report.memory ? (
+              <>
+                {' '}
+                · 业务题冷启动 {fraction(report.memory.all_cold)}，确认{' '}
+                {report.memory.examples.length} 个术语后 {fraction(report.memory.all_warm)}
+              </>
+            ) : (
+              ' · 完整架构离线成绩'
+            )}
           </p>
         </div>
         <div className="ev-header-actions">
