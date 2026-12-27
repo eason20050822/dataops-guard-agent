@@ -6,7 +6,7 @@
 
 [在线问数](https://eason20050822.github.io/dataops-guard-agent/#/ask) · [安全演练](https://eason20050822.github.io/dataops-guard-agent/#/security) · [口径与记忆](https://eason20050822.github.io/dataops-guard-agent/#/knowledge) · [评测看板](https://eason20050822.github.io/dataops-guard-agent/#/eval)
 
-[零基础代码导读](docs/ARCHITECTURE_AND_WALKTHROUGH.md) · [评测与错题复盘](docs/EVAL_AND_REDTEAM_REPORT.md) · [3 套简历 STAR 与 25 道追问](docs/INTERVIEW_PLAYBOOK.md)
+[三分钟面试演示](docs/DEMO_SCRIPT.md) · [零基础代码导读](docs/ARCHITECTURE_AND_WALKTHROUGH.md) · [评测与错题复盘](docs/EVAL_AND_REDTEAM_REPORT.md) · [3 套简历 STAR 与 25 道追问](docs/INTERVIEW_PLAYBOOK.md)
 
 华东 2025 年第四季度的实付额增长了 **22.44%**，为什么净 GMV 反而下降了 **16.58%**？
 
@@ -30,6 +30,7 @@
 | 多步归因 | 6/6 | 每题 5 条 SQL，渠道、原因、批次金额对账到分 |
 | 安全拦截 | 15/15 | 拦截层、审计编号、拒绝决策、无数据输出同时成立 |
 | 受控故障恢复 | 5/5 | 五种故障注入同一条查询，独立计分 |
+| 独立检索保留集 | 首位 17/36 → 27/36，前三 32/36 | [预先锁定排序与题集摘要](https://github.com/eason20050822/dataops-guard-agent/commit/51f83e9e5619dd53a07fdf5c383cee4175bcdb2b)，每题只标一个目标，未使用 SQL 规则补齐 |
 
 这些分数来自固定仿真任务。两组单步对照均为 15/35，完整系统还加入了下钻、指标规则和反馈，不能把全部差距归给检索。该实验没有测量外部模型的通用准确率。
 
@@ -96,7 +97,7 @@ npx playwright install --only-shell chromium
 npm run test:e2e
 ```
 
-[原始 40 题](backend/eval/benchmark_40.json) · [扩展 50 题与独立参考 SQL](backend/eval/benchmark_50.json) · [人工校准样例](backend/eval/feedback_cases.json) · [逐题结果](backend/eval/results.json) · [评测报告](docs/EVAL_AND_REDTEAM_REPORT.md)
+[原始 40 题](backend/eval/benchmark_40.json) · [扩展 50 题与独立参考 SQL](backend/eval/benchmark_50.json) · [人工校准样例](backend/eval/feedback_cases.json) · [检索保留集](backend/eval/retrieval_holdout.json) · [逐题结果](backend/eval/results.json) · [评测报告](docs/EVAL_AND_REDTEAM_REPORT.md)
 
 三个离线组共用受限 SQLite 读取器。程序比较实际结果集，归因题还要对账分组贡献、原因、批次和逐月数据。SQL 修复使用受控故障注入单独测试。上下文长度是可复现的本地估算。这里测量的是确定性业务引擎表现，无法据此推断外部模型的通用效果。
 

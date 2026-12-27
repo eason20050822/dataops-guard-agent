@@ -243,6 +243,78 @@ def _section_evidence(data: dict) -> list[str]:
     ]
 
 
+def _section_retrieval(experiment: dict) -> list[str]:
+    development = experiment["development"]
+    holdout = experiment["holdout"]
+    previous = holdout["methods"]["previous"]
+    current = holdout["methods"]["full"]
+    old, new = experiment["baseline_commit"], experiment["reranker_commit"]
+    labels = {
+        "bm25": "BM25",
+        "cosine": "稀疏余弦",
+        "rrf": "两路 RRF",
+        "previous": "旧版重排",
+        "full": "对象与单位重排",
+    }
+    names = experiment["titles"]
+    changes = holdout["transitions"]
+
+    def row(split: str, probe: dict, method: str) -> str:
+        scores = probe["methods"][method]
+        return (
+            f"| {split} | {labels[method]} | {_score(scores['top1'])} | "
+            f"{_score(scores['recall_at_3'])} | {scores['mrr']:.4f} |"
+        )
+
+    def miss(case: dict) -> str:
+        ranks = case["rank"]
+        candidates = "、".join(names[key] for key in case["top3"]["full"]) or "无"
+        return (
+            f"| {case['id']} | {case['question']} | {names[case['target']]} | "
+            f"{ranks['previous'] or '未召回'} → {ranks['full'] or '未召回'} | {candidates} |"
+        )
+
+    return [
+        "## 7. 新问法能否找对指标",
+        "",
+        f"独立保留集首位命中从 **{_score(previous['top1'])}** 升至 **{_score(current['top1'])}**。"
+        f"逐题对照有 {len(changes['gained'])} 道变为首位，{len(changes['lost'])} 道从首位退后。"
+        f"目标未进前三的题号为 {'、'.join(current['misses']) or '无'}。",
+        "",
+        f"每组各有 {holdout['total']} 道题，每项可执行指标各一题，在全部 {holdout['corpus_size']} 份定义和规则里排序。"
+        "首位命中率看正确条目是否排第一，Recall@3 看能否进入前三。MRR 为正确名次倒数的均值，未返回计零。"
+        "评分截在意图解析、依赖规则补齐和记忆介入之前。这里没有生成 SQL，两组题均不计入 50 题的 EX。",
+        "",
+        f"[开发集](../backend/eval/retrieval_questions.json) 参与规则设计。[独立保留集](../backend/eval/retrieval_holdout.json) "
+        "由另一位只获得指标名称和定义的智能体单独编写，每题只标一个目标。"
+        f"在[锁定排序逻辑与题集摘要]({BASE}/commit/{new})后首次读取保留题。"
+        f"用[改动前代码]({BASE}/tree/{old})在独立目录重跑同一份题，保留[逐项旧排名](../backend/eval/retrieval_holdout_initial.json)。"
+        "两组都是小规模合成问法，开发集成绩包含针对已知错误的调整，不能代表未知业务流量。",
+        "",
+        "| 样本 | 检索方法 | 首位命中 | Recall@3 | MRR |",
+        "|---|---|---:|---:|---:|",
+        *[
+            row(split, probe, method)
+            for split, probe in (("保留", holdout), ("开发", development))
+            for method in labels
+        ],
+        "",
+        "### 保留集全部首位失误",
+        "",
+        "| 题号 | 问法 | 目标口径 | 旧 → 新名次 | 当前前三条 |",
+        "|---|---|---|---|---|",
+        *[miss(case) for case in holdout["cases"] if case["rank"]["full"] != 1],
+        "",
+        "T03 区分整单退款与部分退款，目标是按原实付计算有效 GMV。退款相关词密集，重排把退款额推到了前面。"
+        "T09 同时提到注册和次月支付，新规则偏向注册人数，把原先首位的留存率降到第二。"
+        "这些错误保留在本轮报告中。将来若使用这些错题调整规则，需要另建未见问法再估计泛化表现。",
+        "",
+        f"独立保留集 SHA-256 为 `{holdout['sha256']}`。"
+        "运行 [逐题比较器](../backend/eval/retrieval_comparison.py) 所在的一键评测即可复核，"
+        "在 [评测看板](https://eason20050822.github.io/dataops-guard-agent/#/eval) 展开「独立口径检索」可切换样本与查看候选名次。",
+    ]
+
+
 def _section_budget(data: dict) -> list[str]:
     def row(category: str) -> str:
         group = [
@@ -283,6 +355,8 @@ def _section_budget(data: dict) -> list[str]:
         f"1. [生成器](../backend/warehouse/generator.py) 使用种子 {data['warehouse']['seed']} 和 {data['warehouse']['secondary_seed']} 分别创建两份快照，观测范围为 2024-01-01 至 2025-12-31。主快照有 {len(data['warehouse']['tables'])} 张表、{data['warehouse']['tables']['orders']:,} 笔订单。两份数据来自同一生成逻辑。",
         "2. [参考执行与评分器](../backend/eval/scoring.py) 单独执行手写 SQL。最多探测 201 行，超出 200 行时报题集错误。按目标列名取值，整数精确匹配，涉及小数时绝对容差为 0.011。时间序列和排名逐行比对，无序组通过一对一匹配保留重复行。归因资金对账额外使用 Decimal 精确求和。",
         "3. [实验入口](../backend/eval/run_dataops_eval.py) 写出结果及这份报告。[导出脚本](../scripts/export_demo.py) 使用新的空状态生成静态示例。`--check` 分别校验报告、结果和回放，回放忽略请求标识、审计时间与耗时。禁止手动修改生成物以改变分数。",
+        "",
+        *_section_retrieval(data["retrieval"]),
         "",
         "## 附录　35 道业务题逐项复核",
         "",

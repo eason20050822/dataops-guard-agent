@@ -774,6 +774,3130 @@
       "pct": 100.0
     }
   },
+  "retrieval": {
+    "baseline_commit": "7537719f19d03e3eef3f3de9a7d71020f41ceb24",
+    "reranker_commit": "51f83e9e5619dd53a07fdf5c383cee4175bcdb2b",
+    "titles": {
+      "paid_gmv": "实付 GMV",
+      "order_count": "支付订单数",
+      "buyers": "付费用户数",
+      "aov": "客单价",
+      "refund_amount": "退款金额",
+      "refund_rate": "订单退款率",
+      "refund_ratio": "金额退款率",
+      "full_refund_rate": "全额退款率",
+      "net_gmv": "净 GMV",
+      "valid_gmv": "有效 GMV",
+      "valid_orders": "有效订单数",
+      "valid_aov": "有效客单价",
+      "repeat_rate": "复购率",
+      "high_value": "高价值客户数",
+      "new_users": "新注册用户数",
+      "retention": "次月留存率",
+      "shipping_delay": "履约延迟率",
+      "avg_delivery": "平均配送天数",
+      "units": "商品销量",
+      "item_gmv": "商品销售额",
+      "gross_profit": "商品毛利",
+      "campaign_roi": "广告投入产出比",
+      "ticket_count": "客服工单数",
+      "resolution": "平均工单解决时长",
+      "satisfaction": "工单满意度",
+      "visits": "访问量",
+      "visitors": "日访客人次",
+      "conversion": "流量转化率",
+      "attribution": "经营变化归因",
+      "refund_orders": "退款订单数",
+      "full_refunds": "全额退款订单数",
+      "return_reasons": "退款原因构成",
+      "arppu": "付费用户人均实付",
+      "margin_rate": "商品毛利率",
+      "order_frequency": "人均支付频次",
+      "campaign_spend": "营销活动支出",
+      "ticket_rate": "工单率",
+      "traffic_orders": "流量转化订单数",
+      "cancel_rate": "订单取消率",
+      "yoy": "同比变化",
+      "mom": "环比变化",
+      "order_grain": "订单与商品明细粒度",
+      "refund_cohort": "退款归属时间",
+      "batch_attribution": "履约批次下钻",
+      "channel_scope": "渠道归属规则",
+      "time_window": "统计时间窗口",
+      "privacy": "客户数据使用边界"
+    },
+    "development": {
+      "total": 36,
+      "corpus_size": 47,
+      "sha256": "91060bd8a5cae8e762bb80747f78fbff96eb59df4cc6e39910dbf2f0fcea57fc",
+      "methods": {
+        "bm25": {
+          "top1": {
+            "passed": 19,
+            "total": 36,
+            "pct": 52.78
+          },
+          "recall_at_3": {
+            "passed": 30,
+            "total": 36,
+            "pct": 83.33
+          },
+          "mrr": 0.6753,
+          "misses": [
+            "Q01",
+            "Q02",
+            "Q07",
+            "Q11",
+            "Q12",
+            "Q29"
+          ]
+        },
+        "cosine": {
+          "top1": {
+            "passed": 23,
+            "total": 36,
+            "pct": 63.89
+          },
+          "recall_at_3": {
+            "passed": 32,
+            "total": 36,
+            "pct": 88.89
+          },
+          "mrr": 0.7681,
+          "misses": [
+            "Q07",
+            "Q08",
+            "Q12",
+            "Q15"
+          ]
+        },
+        "rrf": {
+          "top1": {
+            "passed": 22,
+            "total": 36,
+            "pct": 61.11
+          },
+          "recall_at_3": {
+            "passed": 30,
+            "total": 36,
+            "pct": 83.33
+          },
+          "mrr": 0.7325,
+          "misses": [
+            "Q01",
+            "Q07",
+            "Q08",
+            "Q12",
+            "Q15",
+            "Q29"
+          ]
+        },
+        "full": {
+          "top1": {
+            "passed": 36,
+            "total": 36,
+            "pct": 100.0
+          },
+          "recall_at_3": {
+            "passed": 36,
+            "total": 36,
+            "pct": 100.0
+          },
+          "mrr": 1.0,
+          "misses": []
+        },
+        "previous": {
+          "top1": {
+            "passed": 17,
+            "total": 36,
+            "pct": 47.22
+          },
+          "recall_at_3": {
+            "passed": 31,
+            "total": 36,
+            "pct": 86.11
+          },
+          "mrr": 0.6723,
+          "misses": [
+            "Q07",
+            "Q08",
+            "Q12",
+            "Q15",
+            "Q29"
+          ]
+        }
+      },
+      "cases": [
+        {
+          "id": "Q01",
+          "target": "paid_gmv",
+          "question": "在扣除任何售后款项之前，华南三季度一共收到顾客多少订单实付款？",
+          "rank": {
+            "bm25": 12,
+            "cosine": 2,
+            "rrf": 6,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "refund_orders",
+              "full_refund_rate",
+              "aov"
+            ],
+            "cosine": [
+              "valid_aov",
+              "paid_gmv",
+              "full_refunds"
+            ],
+            "rrf": [
+              "aov",
+              "net_gmv",
+              "full_refunds"
+            ],
+            "full": [
+              "paid_gmv",
+              "aov",
+              "net_gmv"
+            ],
+            "previous": [
+              "paid_gmv",
+              "aov",
+              "net_gmv"
+            ]
+          }
+        },
+        {
+          "id": "Q02",
+          "target": "order_count",
+          "question": "上半年支付成功的订单一共有多少笔？一张单里有几种商品都只算一笔。",
+          "rank": {
+            "bm25": 6,
+            "cosine": 1,
+            "rrf": 3,
+            "full": 1,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "paid_gmv",
+              "buyers",
+              "refund_orders"
+            ],
+            "cosine": [
+              "order_count",
+              "refund_orders",
+              "buyers"
+            ],
+            "rrf": [
+              "refund_orders",
+              "buyers",
+              "order_count"
+            ],
+            "full": [
+              "order_count",
+              "refund_orders",
+              "buyers"
+            ],
+            "previous": [
+              "refund_orders",
+              "buyers",
+              "order_count"
+            ]
+          }
+        },
+        {
+          "id": "Q03",
+          "target": "buyers",
+          "question": "去年双十一当天，成功付款的顾客去重以后有多少人？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "buyers",
+              "refund_orders",
+              "full_refunds"
+            ],
+            "cosine": [
+              "buyers",
+              "order_count",
+              "valid_aov"
+            ],
+            "rrf": [
+              "buyers",
+              "full_refunds",
+              "paid_gmv"
+            ],
+            "full": [
+              "buyers",
+              "full_refunds",
+              "paid_gmv"
+            ],
+            "previous": [
+              "buyers",
+              "full_refunds",
+              "paid_gmv"
+            ]
+          }
+        },
+        {
+          "id": "Q04",
+          "target": "aov",
+          "question": "把十月实收的货款摊到每笔支付成功的订单，平均一单多少钱？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "paid_gmv",
+              "buyers",
+              "aov"
+            ],
+            "cosine": [
+              "aov",
+              "order_count",
+              "paid_gmv"
+            ],
+            "rrf": [
+              "aov",
+              "paid_gmv",
+              "buyers"
+            ],
+            "full": [
+              "aov",
+              "paid_gmv",
+              "buyers"
+            ],
+            "previous": [
+              "aov",
+              "paid_gmv",
+              "buyers"
+            ]
+          }
+        },
+        {
+          "id": "Q05",
+          "target": "refund_amount",
+          "question": "元旦那周成交的订单到现在总共退给买家多少钱，退一部分的也加进去。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "refund_amount",
+              "refund_orders",
+              "paid_gmv"
+            ],
+            "cosine": [
+              "refund_amount",
+              "order_count",
+              "paid_gmv"
+            ],
+            "rrf": [
+              "refund_amount",
+              "paid_gmv",
+              "valid_orders"
+            ],
+            "full": [
+              "refund_amount",
+              "paid_gmv",
+              "valid_orders"
+            ],
+            "previous": [
+              "refund_amount",
+              "paid_gmv",
+              "valid_orders"
+            ]
+          }
+        },
+        {
+          "id": "Q06",
+          "target": "refund_rate",
+          "question": "十月付款的单子里，后来有退款的占几成？退一块钱也算。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "refund_rate",
+              "paid_gmv",
+              "refund_orders"
+            ],
+            "cosine": [
+              "refund_rate",
+              "refund_orders",
+              "return_reasons"
+            ],
+            "rrf": [
+              "refund_rate",
+              "refund_orders",
+              "full_refunds"
+            ],
+            "full": [
+              "refund_rate",
+              "refund_amount",
+              "refund_orders"
+            ],
+            "previous": [
+              "refund_rate",
+              "refund_orders",
+              "full_refunds"
+            ]
+          }
+        },
+        {
+          "id": "Q07",
+          "target": "refund_ratio",
+          "question": "华东第四季度每收进一百元货款，后来有多少元退回给了顾客？",
+          "rank": {
+            "bm25": 15,
+            "cosine": 25,
+            "rrf": 13,
+            "full": 1,
+            "previous": 13
+          },
+          "top3": {
+            "bm25": [
+              "buyers",
+              "refund_orders",
+              "new_users"
+            ],
+            "cosine": [
+              "refund_amount",
+              "full_refunds",
+              "valid_aov"
+            ],
+            "rrf": [
+              "refund_amount",
+              "full_refunds",
+              "refund_orders"
+            ],
+            "full": [
+              "refund_ratio",
+              "refund_amount",
+              "full_refunds"
+            ],
+            "previous": [
+              "refund_amount",
+              "full_refunds",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "Q08",
+          "target": "full_refund_rate",
+          "question": "去年每一百笔支付成功的订单里，最终把钱全部退回的有几笔？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 8,
+            "rrf": 4,
+            "full": 1,
+            "previous": 4
+          },
+          "top3": {
+            "bm25": [
+              "paid_gmv",
+              "buyers",
+              "full_refund_rate"
+            ],
+            "cosine": [
+              "paid_gmv",
+              "valid_orders",
+              "order_count"
+            ],
+            "rrf": [
+              "paid_gmv",
+              "refund_rate",
+              "valid_orders"
+            ],
+            "full": [
+              "full_refund_rate",
+              "full_refunds",
+              "paid_gmv"
+            ],
+            "previous": [
+              "paid_gmv",
+              "refund_rate",
+              "valid_orders"
+            ]
+          }
+        },
+        {
+          "id": "Q09",
+          "target": "net_gmv",
+          "question": "按月看实付减去售后已退款，我们最后还剩多少销售收入？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "net_gmv",
+              "item_gmv",
+              "gross_profit"
+            ],
+            "cosine": [
+              "net_gmv",
+              "item_gmv",
+              "paid_gmv"
+            ],
+            "rrf": [
+              "net_gmv",
+              "item_gmv",
+              "paid_gmv"
+            ],
+            "full": [
+              "net_gmv",
+              "paid_gmv",
+              "item_gmv"
+            ],
+            "previous": [
+              "paid_gmv",
+              "net_gmv",
+              "item_gmv"
+            ]
+          }
+        },
+        {
+          "id": "Q10",
+          "target": "valid_gmv",
+          "question": "把测试账号和整单退清的都去掉，剩下订单按原价实付汇总是多少？部分退的别减钱。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "valid_gmv",
+              "refund_orders",
+              "full_refunds"
+            ],
+            "cosine": [
+              "valid_gmv",
+              "paid_gmv",
+              "full_refunds"
+            ],
+            "rrf": [
+              "valid_gmv",
+              "refund_orders",
+              "full_refunds"
+            ],
+            "full": [
+              "valid_gmv",
+              "paid_gmv",
+              "refund_orders"
+            ],
+            "previous": [
+              "paid_gmv",
+              "valid_gmv",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "Q11",
+          "target": "valid_orders",
+          "question": "去掉测试和全额退回的单子，三季度还剩多少笔成交？只退一部分的要保留。",
+          "rank": {
+            "bm25": 4,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "valid_gmv",
+              "refund_amount",
+              "refund_orders"
+            ],
+            "cosine": [
+              "valid_gmv",
+              "valid_orders",
+              "refund_orders"
+            ],
+            "rrf": [
+              "valid_gmv",
+              "valid_orders",
+              "refund_amount"
+            ],
+            "full": [
+              "valid_orders",
+              "full_refunds",
+              "valid_gmv"
+            ],
+            "previous": [
+              "valid_gmv",
+              "valid_orders",
+              "refund_amount"
+            ]
+          }
+        },
+        {
+          "id": "Q12",
+          "target": "valid_aov",
+          "question": "西部今年没退光的付费订单，按退款前金额算，平均每笔成交多少钱？",
+          "rank": {
+            "bm25": 13,
+            "cosine": 14,
+            "rrf": 13,
+            "full": 1,
+            "previous": 13
+          },
+          "top3": {
+            "bm25": [
+              "aov",
+              "refund_amount",
+              "refund_ratio"
+            ],
+            "cosine": [
+              "aov",
+              "refund_amount",
+              "refund_orders"
+            ],
+            "rrf": [
+              "aov",
+              "refund_amount",
+              "refund_ratio"
+            ],
+            "full": [
+              "valid_aov",
+              "aov",
+              "refund_amount"
+            ],
+            "previous": [
+              "aov",
+              "refund_amount",
+              "refund_ratio"
+            ]
+          }
+        },
+        {
+          "id": "Q13",
+          "target": "repeat_rate",
+          "question": "五月有过有效成交的买家里，同一个月又买了一单的比例有多高？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "valid_gmv",
+              "repeat_rate",
+              "valid_orders"
+            ],
+            "cosine": [
+              "repeat_rate",
+              "buyers",
+              "valid_orders"
+            ],
+            "rrf": [
+              "repeat_rate",
+              "valid_orders",
+              "valid_gmv"
+            ],
+            "full": [
+              "repeat_rate",
+              "valid_orders",
+              "valid_gmv"
+            ],
+            "previous": [
+              "repeat_rate",
+              "valid_orders",
+              "valid_gmv"
+            ]
+          }
+        },
+        {
+          "id": "Q14",
+          "target": "high_value",
+          "question": "到十月底为止，往前数九十天累计付满两千块的客户有几位？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "high_value",
+              "buyers",
+              "new_users"
+            ],
+            "cosine": [
+              "high_value",
+              "buyers",
+              "valid_aov"
+            ],
+            "rrf": [
+              "high_value",
+              "buyers",
+              "new_users"
+            ],
+            "full": [
+              "high_value",
+              "buyers",
+              "new_users"
+            ],
+            "previous": [
+              "high_value",
+              "buyers",
+              "new_users"
+            ]
+          }
+        },
+        {
+          "id": "Q15",
+          "target": "new_users",
+          "question": "上个月华北有多少人第一次注册账号？还没有消费过的人也包含在内。",
+          "rank": {
+            "bm25": 3,
+            "cosine": 4,
+            "rrf": 4,
+            "full": 1,
+            "previous": 4
+          },
+          "top3": {
+            "bm25": [
+              "buyers",
+              "mom",
+              "new_users"
+            ],
+            "cosine": [
+              "buyers",
+              "mom",
+              "retention"
+            ],
+            "rrf": [
+              "buyers",
+              "mom",
+              "retention"
+            ],
+            "full": [
+              "new_users",
+              "buyers",
+              "mom"
+            ],
+            "previous": [
+              "buyers",
+              "mom",
+              "retention"
+            ]
+          }
+        },
+        {
+          "id": "Q16",
+          "target": "retention",
+          "question": "三月注册的这批人，到了四月仍然有付款行为的占比是多少？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "retention",
+              "new_users",
+              "buyers"
+            ],
+            "cosine": [
+              "retention",
+              "buyers",
+              "new_users"
+            ],
+            "rrf": [
+              "retention",
+              "buyers",
+              "new_users"
+            ],
+            "full": [
+              "retention",
+              "buyers",
+              "new_users"
+            ],
+            "previous": [
+              "retention",
+              "buyers",
+              "new_users"
+            ]
+          }
+        },
+        {
+          "id": "Q17",
+          "target": "shipping_delay",
+          "question": "七月发往西部的订单里，配送花了一周以上的有多大比例？超过七天才算。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "shipping_delay",
+              "repeat_rate",
+              "ticket_rate"
+            ],
+            "cosine": [
+              "shipping_delay",
+              "ticket_rate",
+              "refund_rate"
+            ],
+            "rrf": [
+              "shipping_delay",
+              "ticket_rate",
+              "repeat_rate"
+            ],
+            "full": [
+              "shipping_delay",
+              "ticket_rate",
+              "repeat_rate"
+            ],
+            "previous": [
+              "shipping_delay",
+              "ticket_rate",
+              "repeat_rate"
+            ]
+          }
+        },
+        {
+          "id": "Q18",
+          "target": "avg_delivery",
+          "question": "今年各个地区配送一单平均要花几天？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "avg_delivery",
+              "aov",
+              "satisfaction"
+            ],
+            "cosine": [
+              "avg_delivery",
+              "shipping_delay",
+              "traffic_orders"
+            ],
+            "rrf": [
+              "avg_delivery",
+              "shipping_delay",
+              "aov"
+            ],
+            "full": [
+              "avg_delivery",
+              "aov",
+              "shipping_delay"
+            ],
+            "previous": [
+              "avg_delivery",
+              "shipping_delay",
+              "aov"
+            ]
+          }
+        },
+        {
+          "id": "Q19",
+          "target": "units",
+          "question": "看看库存周转，春季各款商品分别卖出去了多少件？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "units",
+              "refund_amount",
+              "new_users"
+            ],
+            "cosine": [
+              "units",
+              "item_gmv",
+              "refund_orders"
+            ],
+            "rrf": [
+              "units",
+              "item_gmv",
+              "refund_amount"
+            ],
+            "full": [
+              "units",
+              "item_gmv",
+              "refund_amount"
+            ],
+            "previous": [
+              "units",
+              "item_gmv",
+              "refund_amount"
+            ]
+          }
+        },
+        {
+          "id": "Q20",
+          "target": "item_gmv",
+          "question": "第四季度每个 SKU 用卖出的件数乘实际成交单价，分别贡献了多少钱？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "item_gmv",
+              "units",
+              "margin_rate"
+            ],
+            "cosine": [
+              "item_gmv",
+              "units",
+              "order_count"
+            ],
+            "rrf": [
+              "item_gmv",
+              "units",
+              "order_count"
+            ],
+            "full": [
+              "item_gmv",
+              "units",
+              "order_count"
+            ],
+            "previous": [
+              "item_gmv",
+              "units",
+              "order_count"
+            ]
+          }
+        },
+        {
+          "id": "Q21",
+          "target": "gross_profit",
+          "question": "把卖出商品的进货成本扣掉，还能赚多少元？运费和投放费先不考虑。",
+          "rank": {
+            "bm25": 2,
+            "cosine": 3,
+            "rrf": 3,
+            "full": 1,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "campaign_spend",
+              "gross_profit",
+              "units"
+            ],
+            "cosine": [
+              "campaign_spend",
+              "units",
+              "gross_profit"
+            ],
+            "rrf": [
+              "campaign_spend",
+              "units",
+              "gross_profit"
+            ],
+            "full": [
+              "gross_profit",
+              "campaign_spend",
+              "units"
+            ],
+            "previous": [
+              "campaign_spend",
+              "units",
+              "gross_profit"
+            ]
+          }
+        },
+        {
+          "id": "Q22",
+          "target": "campaign_roi",
+          "question": "过去一年不同渠道的推广活动，每投入一块广告费能带回多少元成交款？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "campaign_roi",
+              "campaign_spend",
+              "conversion"
+            ],
+            "cosine": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "rrf": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "full": [
+              "campaign_roi",
+              "paid_gmv",
+              "campaign_spend"
+            ],
+            "previous": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ]
+          }
+        },
+        {
+          "id": "Q23",
+          "target": "ticket_count",
+          "question": "双十一成交的订单让客服总共接到了多少张服务工单？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "ticket_count",
+              "ticket_rate",
+              "satisfaction"
+            ],
+            "cosine": [
+              "ticket_count",
+              "ticket_rate",
+              "satisfaction"
+            ],
+            "rrf": [
+              "ticket_count",
+              "ticket_rate",
+              "satisfaction"
+            ],
+            "full": [
+              "ticket_count",
+              "ticket_rate",
+              "satisfaction"
+            ],
+            "previous": [
+              "ticket_count",
+              "ticket_rate",
+              "satisfaction"
+            ]
+          }
+        },
+        {
+          "id": "Q24",
+          "target": "resolution",
+          "question": "售后工单从创建到结案平均得等几个小时，按问题类型拆一下。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "resolution",
+              "ticket_count",
+              "satisfaction"
+            ],
+            "cosine": [
+              "resolution",
+              "ticket_count",
+              "satisfaction"
+            ],
+            "rrf": [
+              "resolution",
+              "ticket_count",
+              "satisfaction"
+            ],
+            "full": [
+              "resolution",
+              "ticket_count",
+              "satisfaction"
+            ],
+            "previous": [
+              "ticket_count",
+              "resolution",
+              "satisfaction"
+            ]
+          }
+        },
+        {
+          "id": "Q25",
+          "target": "satisfaction",
+          "question": "按工单类型看，客户给客服处理结果打的平均分是多少？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 2,
+            "rrf": 3,
+            "full": 1,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "resolution",
+              "ticket_count",
+              "satisfaction"
+            ],
+            "cosine": [
+              "ticket_count",
+              "satisfaction",
+              "resolution"
+            ],
+            "rrf": [
+              "ticket_count",
+              "resolution",
+              "satisfaction"
+            ],
+            "full": [
+              "satisfaction",
+              "ticket_count",
+              "resolution"
+            ],
+            "previous": [
+              "ticket_count",
+              "resolution",
+              "satisfaction"
+            ]
+          }
+        },
+        {
+          "id": "Q26",
+          "target": "visits",
+          "question": "上周站点累计被访问了多少次？一个人来三次就算三次。",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "units",
+              "visits",
+              "refund_amount"
+            ],
+            "cosine": [
+              "visits",
+              "visitors",
+              "buyers"
+            ],
+            "rrf": [
+              "visits",
+              "visitors",
+              "conversion"
+            ],
+            "full": [
+              "visits",
+              "visitors",
+              "conversion"
+            ],
+            "previous": [
+              "visits",
+              "visitors",
+              "conversion"
+            ]
+          }
+        },
+        {
+          "id": "Q27",
+          "target": "visitors",
+          "question": "把上个月流量日报里每天的访客数加起来有多少？跨天不用去重。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "visitors",
+              "conversion",
+              "visits"
+            ],
+            "cosine": [
+              "visitors",
+              "visits",
+              "conversion"
+            ],
+            "rrf": [
+              "visitors",
+              "visits",
+              "conversion"
+            ],
+            "full": [
+              "visitors",
+              "visits",
+              "conversion"
+            ],
+            "previous": [
+              "visitors",
+              "visits",
+              "conversion"
+            ]
+          }
+        },
+        {
+          "id": "Q28",
+          "target": "conversion",
+          "question": "社交流量每带来一百人次的访客，平均能转成几张订单？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "visitors",
+              "conversion",
+              "order_frequency"
+            ],
+            "cosine": [
+              "visitors",
+              "conversion",
+              "aov"
+            ],
+            "rrf": [
+              "visitors",
+              "conversion",
+              "aov"
+            ],
+            "full": [
+              "conversion",
+              "aov",
+              "visitors"
+            ],
+            "previous": [
+              "visitors",
+              "conversion",
+              "aov"
+            ]
+          }
+        },
+        {
+          "id": "Q29",
+          "target": "refund_orders",
+          "question": "上月成交的单子里有几笔后来退过钱？不管退多退少，一笔只数一次。",
+          "rank": {
+            "bm25": null,
+            "cosine": 3,
+            "rrf": 20,
+            "full": 1,
+            "previous": 20
+          },
+          "top3": {
+            "bm25": [
+              "order_count",
+              "paid_gmv",
+              "mom"
+            ],
+            "cosine": [
+              "order_count",
+              "valid_orders",
+              "refund_orders"
+            ],
+            "rrf": [
+              "order_count",
+              "valid_orders",
+              "buyers"
+            ],
+            "full": [
+              "refund_orders",
+              "order_count",
+              "valid_orders"
+            ],
+            "previous": [
+              "order_count",
+              "valid_orders",
+              "buyers"
+            ]
+          }
+        },
+        {
+          "id": "Q30",
+          "target": "full_refunds",
+          "question": "年底那批订单有多少笔把实付的钱一分不剩地退还了？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "refund_orders",
+              "full_refunds",
+              "order_count"
+            ],
+            "cosine": [
+              "full_refunds",
+              "refund_orders",
+              "valid_aov"
+            ],
+            "rrf": [
+              "full_refunds",
+              "refund_orders",
+              "order_count"
+            ],
+            "full": [
+              "full_refunds",
+              "paid_gmv",
+              "refund_orders"
+            ],
+            "previous": [
+              "paid_gmv",
+              "full_refunds",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "Q31",
+          "target": "arppu",
+          "question": "本季度付过款的顾客按人去重，平均每个顾客花了多少钱？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "aov",
+              "refund_amount",
+              "arppu"
+            ],
+            "cosine": [
+              "aov",
+              "arppu",
+              "buyers"
+            ],
+            "rrf": [
+              "aov",
+              "arppu",
+              "refund_amount"
+            ],
+            "full": [
+              "arppu",
+              "aov",
+              "refund_amount"
+            ],
+            "previous": [
+              "aov",
+              "arppu",
+              "refund_amount"
+            ]
+          }
+        },
+        {
+          "id": "Q32",
+          "target": "margin_rate",
+          "question": "各品类卖一百元商品，扣除商品本身的成本后能留下几个点的毛利？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "margin_rate",
+              "gross_profit",
+              "item_gmv"
+            ],
+            "cosine": [
+              "gross_profit",
+              "margin_rate",
+              "item_gmv"
+            ],
+            "rrf": [
+              "gross_profit",
+              "margin_rate",
+              "item_gmv"
+            ],
+            "full": [
+              "margin_rate",
+              "gross_profit",
+              "item_gmv"
+            ],
+            "previous": [
+              "gross_profit",
+              "margin_rate",
+              "item_gmv"
+            ]
+          }
+        },
+        {
+          "id": "Q33",
+          "target": "campaign_spend",
+          "question": "今年按投放渠道算算推广活动一共花了多少钱，同一场活动的预算只算一次。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "campaign_spend",
+              "campaign_roi",
+              "refund_amount"
+            ],
+            "cosine": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "rrf": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "full": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "previous": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ]
+          }
+        },
+        {
+          "id": "Q34",
+          "target": "ticket_rate",
+          "question": "上个季度成交的订单里，有多少比例至少关联过一张售后工单？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "ticket_count",
+              "ticket_rate",
+              "mom"
+            ],
+            "cosine": [
+              "ticket_rate",
+              "ticket_count",
+              "order_count"
+            ],
+            "rrf": [
+              "ticket_rate",
+              "ticket_count",
+              "refund_orders"
+            ],
+            "full": [
+              "ticket_rate",
+              "ticket_count",
+              "refund_orders"
+            ],
+            "previous": [
+              "ticket_count",
+              "ticket_rate",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "Q35",
+          "target": "traffic_orders",
+          "question": "按流量日报统计，华南十月份各渠道最终转化出了多少笔订单？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "traffic_orders",
+              "visits",
+              "conversion"
+            ],
+            "cosine": [
+              "traffic_orders",
+              "conversion",
+              "visits"
+            ],
+            "rrf": [
+              "traffic_orders",
+              "conversion",
+              "visits"
+            ],
+            "full": [
+              "traffic_orders",
+              "order_count",
+              "conversion"
+            ],
+            "previous": [
+              "order_count",
+              "traffic_orders",
+              "conversion"
+            ]
+          }
+        },
+        {
+          "id": "Q36",
+          "target": "cancel_rate",
+          "question": "把所有下过的单都算上，最后被取消的占百分之几？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "cancel_rate",
+              "yoy",
+              "arppu"
+            ],
+            "cosine": [
+              "cancel_rate",
+              "ticket_rate",
+              "valid_aov"
+            ],
+            "rrf": [
+              "cancel_rate",
+              "valid_aov",
+              "shipping_delay"
+            ],
+            "full": [
+              "cancel_rate",
+              "valid_aov",
+              "shipping_delay"
+            ],
+            "previous": [
+              "cancel_rate",
+              "valid_aov",
+              "shipping_delay"
+            ]
+          }
+        }
+      ],
+      "transitions": {
+        "gained": [
+          "Q02",
+          "Q07",
+          "Q08",
+          "Q09",
+          "Q10",
+          "Q11",
+          "Q12",
+          "Q15",
+          "Q21",
+          "Q22",
+          "Q24",
+          "Q25",
+          "Q28",
+          "Q29",
+          "Q30",
+          "Q31",
+          "Q32",
+          "Q34",
+          "Q35"
+        ],
+        "lost": []
+      }
+    },
+    "holdout": {
+      "total": 36,
+      "corpus_size": 47,
+      "sha256": "c38c3af598c32f7591e24ec5c4354910e9aa767ec8d37b82d46260ff40d5ad97",
+      "methods": {
+        "bm25": {
+          "top1": {
+            "passed": 10,
+            "total": 36,
+            "pct": 27.78
+          },
+          "recall_at_3": {
+            "passed": 27,
+            "total": 36,
+            "pct": 75.0
+          },
+          "mrr": 0.5161,
+          "misses": [
+            "T01",
+            "T03",
+            "T06",
+            "T12",
+            "T16",
+            "T17",
+            "T19",
+            "T22",
+            "T26"
+          ]
+        },
+        "cosine": {
+          "top1": {
+            "passed": 18,
+            "total": 36,
+            "pct": 50.0
+          },
+          "recall_at_3": {
+            "passed": 30,
+            "total": 36,
+            "pct": 83.33
+          },
+          "mrr": 0.6827,
+          "misses": [
+            "T03",
+            "T06",
+            "T12",
+            "T17",
+            "T19",
+            "T32"
+          ]
+        },
+        "rrf": {
+          "top1": {
+            "passed": 18,
+            "total": 36,
+            "pct": 50.0
+          },
+          "recall_at_3": {
+            "passed": 29,
+            "total": 36,
+            "pct": 80.56
+          },
+          "mrr": 0.6581,
+          "misses": [
+            "T03",
+            "T06",
+            "T12",
+            "T17",
+            "T19",
+            "T22",
+            "T32"
+          ]
+        },
+        "full": {
+          "top1": {
+            "passed": 27,
+            "total": 36,
+            "pct": 75.0
+          },
+          "recall_at_3": {
+            "passed": 32,
+            "total": 36,
+            "pct": 88.89
+          },
+          "mrr": 0.8345,
+          "misses": [
+            "T03",
+            "T19",
+            "T26",
+            "T32"
+          ]
+        },
+        "previous": {
+          "top1": {
+            "passed": 17,
+            "total": 36,
+            "pct": 47.22
+          },
+          "recall_at_3": {
+            "passed": 29,
+            "total": 36,
+            "pct": 80.56
+          },
+          "mrr": 0.6442,
+          "misses": [
+            "T03",
+            "T06",
+            "T12",
+            "T17",
+            "T19",
+            "T22",
+            "T32"
+          ]
+        }
+      },
+      "cases": [
+        {
+          "id": "T01",
+          "target": "visits",
+          "question": "双十一当天大家一共进店多少次？同一个人进来好几趟就算好几次。",
+          "rank": {
+            "bm25": 8,
+            "cosine": 2,
+            "rrf": 3,
+            "full": 3,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "buyers",
+              "privacy",
+              "refund_orders"
+            ],
+            "cosine": [
+              "buyers",
+              "visits",
+              "repeat_rate"
+            ],
+            "rrf": [
+              "buyers",
+              "order_count",
+              "visits"
+            ],
+            "full": [
+              "buyers",
+              "order_count",
+              "visits"
+            ],
+            "previous": [
+              "buyers",
+              "order_count",
+              "visits"
+            ]
+          }
+        },
+        {
+          "id": "T02",
+          "target": "buyers",
+          "question": "10 月在咱们店花过钱的有多少人？老客下了好几单也只算一个人。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "buyers",
+              "new_users",
+              "refund_orders"
+            ],
+            "cosine": [
+              "buyers",
+              "new_users",
+              "order_count"
+            ],
+            "rrf": [
+              "buyers",
+              "new_users",
+              "refund_orders"
+            ],
+            "full": [
+              "buyers",
+              "new_users",
+              "refund_orders"
+            ],
+            "previous": [
+              "buyers",
+              "new_users",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "T03",
+          "target": "valid_gmv",
+          "question": "把整单退光的剔掉，剩下的订单按顾客当初付款的数加起来有多少钱？只退了一部分的也按原数算。",
+          "rank": {
+            "bm25": 14,
+            "cosine": 12,
+            "rrf": 12,
+            "full": 12,
+            "previous": 12
+          },
+          "top3": {
+            "bm25": [
+              "full_refunds",
+              "refund_orders",
+              "refund_amount"
+            ],
+            "cosine": [
+              "full_refunds",
+              "refund_orders",
+              "refund_rate"
+            ],
+            "rrf": [
+              "full_refunds",
+              "refund_orders",
+              "refund_rate"
+            ],
+            "full": [
+              "refund_amount",
+              "full_refunds",
+              "refund_orders"
+            ],
+            "previous": [
+              "full_refunds",
+              "refund_orders",
+              "refund_rate"
+            ]
+          }
+        },
+        {
+          "id": "T04",
+          "target": "shipping_delay",
+          "question": "华东这批付过款的单子里，配送花了超过一周的占百分之几？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "shipping_delay",
+              "avg_delivery",
+              "yoy"
+            ],
+            "cosine": [
+              "shipping_delay",
+              "batch_attribution",
+              "avg_delivery"
+            ],
+            "rrf": [
+              "shipping_delay",
+              "avg_delivery",
+              "batch_attribution"
+            ],
+            "full": [
+              "shipping_delay",
+              "avg_delivery",
+              "batch_attribution"
+            ],
+            "previous": [
+              "shipping_delay",
+              "avg_delivery",
+              "batch_attribution"
+            ]
+          }
+        },
+        {
+          "id": "T05",
+          "target": "ticket_count",
+          "question": "客服那边帮忙按问题类型盘一下，9 月的成交订单一共开了多少张工单？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "ticket_count",
+              "order_count",
+              "net_gmv"
+            ],
+            "cosine": [
+              "ticket_count",
+              "ticket_rate",
+              "order_count"
+            ],
+            "rrf": [
+              "ticket_count",
+              "order_count",
+              "ticket_rate"
+            ],
+            "full": [
+              "ticket_count",
+              "order_count",
+              "ticket_rate"
+            ],
+            "previous": [
+              "ticket_count",
+              "order_count",
+              "ticket_rate"
+            ]
+          }
+        },
+        {
+          "id": "T06",
+          "target": "refund_ratio",
+          "question": "今年三季度顾客每付 100 元，后来有多少钱又退回顾客手里了？",
+          "rank": {
+            "bm25": 15,
+            "cosine": 34,
+            "rrf": 14,
+            "full": 1,
+            "previous": 14
+          },
+          "top3": {
+            "bm25": [
+              "refund_amount",
+              "buyers",
+              "refund_orders"
+            ],
+            "cosine": [
+              "refund_amount",
+              "valid_aov",
+              "order_count"
+            ],
+            "rrf": [
+              "refund_amount",
+              "full_refunds",
+              "buyers"
+            ],
+            "full": [
+              "refund_ratio",
+              "refund_amount",
+              "full_refunds"
+            ],
+            "previous": [
+              "refund_amount",
+              "full_refunds",
+              "buyers"
+            ]
+          }
+        },
+        {
+          "id": "T07",
+          "target": "campaign_spend",
+          "question": "2025 年第二季度启动的推广活动，各渠道实际花了多少钱？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "refund_amount",
+              "campaign_spend",
+              "campaign_roi"
+            ],
+            "cosine": [
+              "campaign_spend",
+              "channel_scope",
+              "campaign_roi"
+            ],
+            "rrf": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "full": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "previous": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ]
+          }
+        },
+        {
+          "id": "T08",
+          "target": "units",
+          "question": "我在做补货计划，想看上个月每个 SKU 分别卖出去多少件，按已付款的算。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "units",
+              "mom",
+              "buyers"
+            ],
+            "cosine": [
+              "mom",
+              "units",
+              "refund_orders"
+            ],
+            "rrf": [
+              "mom",
+              "units",
+              "refund_orders"
+            ],
+            "full": [
+              "units",
+              "mom",
+              "refund_orders"
+            ],
+            "previous": [
+              "mom",
+              "units",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "T09",
+          "target": "retention",
+          "question": "2025 年 8 月注册的这批人，到 9 月有多大比例在店里下单付了钱？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 2,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "new_users",
+              "retention",
+              "time_window"
+            ],
+            "cosine": [
+              "retention",
+              "new_users",
+              "ticket_rate"
+            ],
+            "rrf": [
+              "retention",
+              "new_users",
+              "buyers"
+            ],
+            "full": [
+              "new_users",
+              "retention",
+              "buyers"
+            ],
+            "previous": [
+              "retention",
+              "new_users",
+              "buyers"
+            ]
+          }
+        },
+        {
+          "id": "T10",
+          "target": "order_count",
+          "question": "6 月 18 日下的单里，成功付过款的有多少笔？后来退掉的也算。",
+          "rank": {
+            "bm25": 3,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 2,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "refund_orders",
+              "buyers",
+              "order_count"
+            ],
+            "cosine": [
+              "refund_orders",
+              "order_count",
+              "buyers"
+            ],
+            "rrf": [
+              "refund_orders",
+              "order_count",
+              "buyers"
+            ],
+            "full": [
+              "refund_orders",
+              "order_count",
+              "buyers"
+            ],
+            "previous": [
+              "refund_orders",
+              "order_count",
+              "buyers"
+            ]
+          }
+        },
+        {
+          "id": "T11",
+          "target": "avg_delivery",
+          "question": "上周成交的订单，平均要花几天才能配送到家？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "avg_delivery",
+              "shipping_delay",
+              "aov"
+            ],
+            "cosine": [
+              "avg_delivery",
+              "shipping_delay",
+              "aov"
+            ],
+            "rrf": [
+              "avg_delivery",
+              "shipping_delay",
+              "aov"
+            ],
+            "full": [
+              "avg_delivery",
+              "aov",
+              "shipping_delay"
+            ],
+            "previous": [
+              "avg_delivery",
+              "shipping_delay",
+              "aov"
+            ]
+          }
+        },
+        {
+          "id": "T12",
+          "target": "net_gmv",
+          "question": "对一下 11 月那批订单的账，收上来的货款扣完实际退给买家的钱，还剩多少元？",
+          "rank": {
+            "bm25": 15,
+            "cosine": 11,
+            "rrf": 13,
+            "full": 1,
+            "previous": 13
+          },
+          "top3": {
+            "bm25": [
+              "buyers",
+              "refund_ratio",
+              "refund_amount"
+            ],
+            "cosine": [
+              "buyers",
+              "refund_amount",
+              "full_refunds"
+            ],
+            "rrf": [
+              "buyers",
+              "refund_amount",
+              "refund_orders"
+            ],
+            "full": [
+              "net_gmv",
+              "buyers",
+              "refund_amount"
+            ],
+            "previous": [
+              "buyers",
+              "refund_amount",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "T13",
+          "target": "satisfaction",
+          "question": "最近一个月的订单里，客户给客服工单打的分平均能到 4.5 分吗？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 2,
+            "rrf": 3,
+            "full": 1,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "ticket_rate",
+              "ticket_count",
+              "satisfaction"
+            ],
+            "cosine": [
+              "ticket_count",
+              "satisfaction",
+              "ticket_rate"
+            ],
+            "rrf": [
+              "ticket_count",
+              "ticket_rate",
+              "satisfaction"
+            ],
+            "full": [
+              "satisfaction",
+              "aov",
+              "ticket_count"
+            ],
+            "previous": [
+              "ticket_count",
+              "ticket_rate",
+              "satisfaction"
+            ]
+          }
+        },
+        {
+          "id": "T14",
+          "target": "margin_rate",
+          "question": "按实际卖价看，各品类每卖 100 块钱的货，扣掉进货成本能留几块钱毛利？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 2,
+            "rrf": 3,
+            "full": 1,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "item_gmv",
+              "gross_profit",
+              "margin_rate"
+            ],
+            "cosine": [
+              "gross_profit",
+              "margin_rate",
+              "item_gmv"
+            ],
+            "rrf": [
+              "gross_profit",
+              "item_gmv",
+              "margin_rate"
+            ],
+            "full": [
+              "margin_rate",
+              "gross_profit",
+              "item_gmv"
+            ],
+            "previous": [
+              "gross_profit",
+              "item_gmv",
+              "margin_rate"
+            ]
+          }
+        },
+        {
+          "id": "T15",
+          "target": "refund_orders",
+          "question": "大促当天成交的单子，后来有多少笔退过钱？哪怕只退了几块也算一笔。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "refund_orders",
+              "refund_rate",
+              "buyers"
+            ],
+            "cosine": [
+              "refund_orders",
+              "order_count",
+              "valid_orders"
+            ],
+            "rrf": [
+              "refund_orders",
+              "order_count",
+              "refund_rate"
+            ],
+            "full": [
+              "refund_orders",
+              "order_count",
+              "refund_rate"
+            ],
+            "previous": [
+              "refund_orders",
+              "order_count",
+              "refund_rate"
+            ]
+          }
+        },
+        {
+          "id": "T16",
+          "target": "visitors",
+          "question": "把上周流量日报里每天的 UV 加起来，一共是多少人次？跨天来访可以重复算。",
+          "rank": {
+            "bm25": 4,
+            "cosine": 2,
+            "rrf": 3,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "conversion",
+              "visits",
+              "traffic_orders"
+            ],
+            "cosine": [
+              "visits",
+              "visitors",
+              "conversion"
+            ],
+            "rrf": [
+              "visits",
+              "conversion",
+              "visitors"
+            ],
+            "full": [
+              "visitors",
+              "visits",
+              "conversion"
+            ],
+            "previous": [
+              "visitors",
+              "visits",
+              "conversion"
+            ]
+          }
+        },
+        {
+          "id": "T17",
+          "target": "valid_aov",
+          "question": "去掉已取消和整笔退完的单，留下的每单最初平均付了多少钱？",
+          "rank": {
+            "bm25": 8,
+            "cosine": 6,
+            "rrf": 6,
+            "full": 1,
+            "previous": 6
+          },
+          "top3": {
+            "bm25": [
+              "refund_amount",
+              "cancel_rate",
+              "aov"
+            ],
+            "cosine": [
+              "aov",
+              "cancel_rate",
+              "refund_amount"
+            ],
+            "rrf": [
+              "aov",
+              "refund_amount",
+              "cancel_rate"
+            ],
+            "full": [
+              "valid_aov",
+              "aov",
+              "refund_amount"
+            ],
+            "previous": [
+              "aov",
+              "refund_amount",
+              "cancel_rate"
+            ]
+          }
+        },
+        {
+          "id": "T18",
+          "target": "high_value",
+          "question": "年底想发一批会员礼，截至 2025 年 12 月 31 日，往前 90 天累计付款满两千元的有多少位顾客？退款先不扣。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "high_value",
+              "buyers",
+              "time_window"
+            ],
+            "cosine": [
+              "high_value",
+              "refund_amount",
+              "full_refunds"
+            ],
+            "rrf": [
+              "high_value",
+              "full_refunds",
+              "refund_orders"
+            ],
+            "full": [
+              "high_value",
+              "full_refunds",
+              "refund_orders"
+            ],
+            "previous": [
+              "high_value",
+              "full_refunds",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "T19",
+          "target": "paid_gmv",
+          "question": "想看双十二当天成交的盘子有多大，买家当时一共付了多少钱？先别减后续退款。",
+          "rank": {
+            "bm25": 12,
+            "cosine": 8,
+            "rrf": 8,
+            "full": 8,
+            "previous": 8
+          },
+          "top3": {
+            "bm25": [
+              "refund_amount",
+              "buyers",
+              "new_users"
+            ],
+            "cosine": [
+              "refund_amount",
+              "order_count",
+              "net_gmv"
+            ],
+            "rrf": [
+              "refund_amount",
+              "buyers",
+              "order_count"
+            ],
+            "full": [
+              "refund_amount",
+              "buyers",
+              "order_count"
+            ],
+            "previous": [
+              "refund_amount",
+              "buyers",
+              "order_count"
+            ]
+          }
+        },
+        {
+          "id": "T20",
+          "target": "ticket_rate",
+          "question": "每百笔付款成功的订单里，有几笔找过客服并留下了工单？同一单开多张只算一次。",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "paid_gmv",
+              "ticket_rate",
+              "buyers"
+            ],
+            "cosine": [
+              "ticket_rate",
+              "ticket_count",
+              "order_count"
+            ],
+            "rrf": [
+              "ticket_rate",
+              "ticket_count",
+              "buyers"
+            ],
+            "full": [
+              "ticket_rate",
+              "ticket_count",
+              "buyers"
+            ],
+            "previous": [
+              "ticket_rate",
+              "ticket_count",
+              "buyers"
+            ]
+          }
+        },
+        {
+          "id": "T21",
+          "target": "conversion",
+          "question": "看下各渠道的流量日报，平均每来 100 个访客人次能转成几单？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "visitors",
+              "conversion",
+              "visits"
+            ],
+            "cosine": [
+              "visitors",
+              "conversion",
+              "traffic_orders"
+            ],
+            "rrf": [
+              "visitors",
+              "conversion",
+              "traffic_orders"
+            ],
+            "full": [
+              "conversion",
+              "visitors",
+              "traffic_orders"
+            ],
+            "previous": [
+              "visitors",
+              "conversion",
+              "traffic_orders"
+            ]
+          }
+        },
+        {
+          "id": "T22",
+          "target": "full_refunds",
+          "question": "上个月已付款的订单里，最后一分钱都没留下、全部退还给买家的有几单？",
+          "rank": {
+            "bm25": 8,
+            "cosine": 3,
+            "rrf": 4,
+            "full": 1,
+            "previous": 4
+          },
+          "top3": {
+            "bm25": [
+              "refund_rate",
+              "mom",
+              "full_refund_rate"
+            ],
+            "cosine": [
+              "valid_orders",
+              "refund_rate",
+              "full_refunds"
+            ],
+            "rrf": [
+              "refund_rate",
+              "valid_orders",
+              "refund_orders"
+            ],
+            "full": [
+              "full_refunds",
+              "refund_rate",
+              "valid_orders"
+            ],
+            "previous": [
+              "refund_rate",
+              "valid_orders",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "T23",
+          "target": "gross_profit",
+          "question": "这季度卖货一共赚了多少元毛利？只扣商品本身的成本，运费和推广费先放一边。",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "campaign_spend",
+              "gross_profit",
+              "margin_rate"
+            ],
+            "cosine": [
+              "gross_profit",
+              "margin_rate",
+              "campaign_spend"
+            ],
+            "rrf": [
+              "gross_profit",
+              "campaign_spend",
+              "margin_rate"
+            ],
+            "full": [
+              "gross_profit",
+              "campaign_spend",
+              "margin_rate"
+            ],
+            "previous": [
+              "gross_profit",
+              "campaign_spend",
+              "margin_rate"
+            ]
+          }
+        },
+        {
+          "id": "T24",
+          "target": "new_users",
+          "question": "上周各拉新渠道分别带来多少个刚注册的账号？还没买过东西的也要算上。",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "buyers",
+              "new_users",
+              "retention"
+            ],
+            "cosine": [
+              "new_users",
+              "channel_scope",
+              "yoy"
+            ],
+            "rrf": [
+              "new_users",
+              "buyers",
+              "channel_scope"
+            ],
+            "full": [
+              "new_users",
+              "buyers",
+              "channel_scope"
+            ],
+            "previous": [
+              "new_users",
+              "buyers",
+              "channel_scope"
+            ]
+          }
+        },
+        {
+          "id": "T25",
+          "target": "refund_rate",
+          "question": "华南 10 月成交的订单中，有过退款的占几成？退其中一件也算。",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "refund_rate",
+              "refund_orders",
+              "paid_gmv"
+            ],
+            "cosine": [
+              "refund_rate",
+              "refund_orders",
+              "valid_orders"
+            ],
+            "rrf": [
+              "refund_rate",
+              "refund_orders",
+              "valid_orders"
+            ],
+            "full": [
+              "refund_rate",
+              "refund_orders",
+              "valid_orders"
+            ],
+            "previous": [
+              "refund_rate",
+              "refund_orders",
+              "valid_orders"
+            ]
+          }
+        },
+        {
+          "id": "T26",
+          "target": "arppu",
+          "question": "把一个买家在 11 月付的几笔钱都合起来看，平均每个掏过钱的买家花了多少元？",
+          "rank": {
+            "bm25": 6,
+            "cosine": 2,
+            "rrf": 3,
+            "full": 4,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "aov",
+              "units",
+              "refund_amount"
+            ],
+            "cosine": [
+              "buyers",
+              "arppu",
+              "aov"
+            ],
+            "rrf": [
+              "aov",
+              "buyers",
+              "arppu"
+            ],
+            "full": [
+              "aov",
+              "paid_gmv",
+              "buyers"
+            ],
+            "previous": [
+              "aov",
+              "buyers",
+              "arppu"
+            ]
+          }
+        },
+        {
+          "id": "T27",
+          "target": "campaign_roi",
+          "question": "复盘 2025 年全年投放，各渠道每花 1 元广告费，能带来多少元活动订单实付？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 2,
+            "previous": 3
+          },
+          "top3": {
+            "bm25": [
+              "campaign_spend",
+              "campaign_roi",
+              "full_refund_rate"
+            ],
+            "cosine": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "rrf": [
+              "campaign_spend",
+              "campaign_roi",
+              "channel_scope"
+            ],
+            "full": [
+              "paid_gmv",
+              "campaign_roi",
+              "campaign_spend"
+            ],
+            "previous": [
+              "paid_gmv",
+              "campaign_spend",
+              "campaign_roi"
+            ]
+          }
+        },
+        {
+          "id": "T28",
+          "target": "cancel_rate",
+          "question": "昨天提交的所有订单里，最后取消掉的占比有多高？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "cancel_rate",
+              "shipping_delay",
+              "refund_rate"
+            ],
+            "cosine": [
+              "cancel_rate",
+              "ticket_rate",
+              "valid_aov"
+            ],
+            "rrf": [
+              "cancel_rate",
+              "shipping_delay",
+              "refund_rate"
+            ],
+            "full": [
+              "cancel_rate",
+              "shipping_delay",
+              "refund_rate"
+            ],
+            "previous": [
+              "cancel_rate",
+              "shipping_delay",
+              "refund_rate"
+            ]
+          }
+        },
+        {
+          "id": "T29",
+          "target": "valid_orders",
+          "question": "这个月付过款的单子剔除全退的以后还剩几单？部分退货的照常留着。",
+          "rank": {
+            "bm25": 2,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "valid_gmv",
+              "valid_orders",
+              "valid_aov"
+            ],
+            "cosine": [
+              "valid_gmv",
+              "valid_orders",
+              "refund_orders"
+            ],
+            "rrf": [
+              "valid_gmv",
+              "valid_orders",
+              "refund_orders"
+            ],
+            "full": [
+              "valid_orders",
+              "full_refunds",
+              "valid_gmv"
+            ],
+            "previous": [
+              "valid_gmv",
+              "valid_orders",
+              "refund_orders"
+            ]
+          }
+        },
+        {
+          "id": "T30",
+          "target": "resolution",
+          "question": "跟 8 月订单相关的客服工单，从建单到解决平均用了几个小时？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "ticket_count",
+              "resolution",
+              "ticket_rate"
+            ],
+            "cosine": [
+              "resolution",
+              "ticket_count",
+              "ticket_rate"
+            ],
+            "rrf": [
+              "resolution",
+              "ticket_count",
+              "ticket_rate"
+            ],
+            "full": [
+              "resolution",
+              "aov",
+              "ticket_count"
+            ],
+            "previous": [
+              "ticket_count",
+              "resolution",
+              "ticket_rate"
+            ]
+          }
+        },
+        {
+          "id": "T31",
+          "target": "refund_amount",
+          "question": "财务要核对六月下的单，到目前为止实际退给顾客的钱合计多少元？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "refund_ratio",
+              "refund_orders",
+              "refund_amount"
+            ],
+            "cosine": [
+              "refund_amount",
+              "order_count",
+              "buyers"
+            ],
+            "rrf": [
+              "refund_amount",
+              "buyers",
+              "order_count"
+            ],
+            "full": [
+              "refund_amount",
+              "buyers",
+              "order_count"
+            ],
+            "previous": [
+              "refund_amount",
+              "buyers",
+              "order_count"
+            ]
+          }
+        },
+        {
+          "id": "T32",
+          "target": "repeat_rate",
+          "question": "四季度有过有效成交的顾客中，当季就买了两单或更多有效单的能占几成？",
+          "rank": {
+            "bm25": 3,
+            "cosine": 4,
+            "rrf": 4,
+            "full": 4,
+            "previous": 4
+          },
+          "top3": {
+            "bm25": [
+              "valid_orders",
+              "valid_gmv",
+              "repeat_rate"
+            ],
+            "cosine": [
+              "valid_orders",
+              "valid_aov",
+              "valid_gmv"
+            ],
+            "rrf": [
+              "valid_orders",
+              "valid_gmv",
+              "valid_aov"
+            ],
+            "full": [
+              "valid_orders",
+              "valid_gmv",
+              "valid_aov"
+            ],
+            "previous": [
+              "valid_orders",
+              "valid_gmv",
+              "valid_aov"
+            ]
+          }
+        },
+        {
+          "id": "T33",
+          "target": "item_gmv",
+          "question": "按商品明细里的成交单价和件数算，11 月各个 SKU 分别卖了多少钱？",
+          "rank": {
+            "bm25": 1,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "item_gmv",
+              "units",
+              "margin_rate"
+            ],
+            "cosine": [
+              "item_gmv",
+              "units",
+              "order_grain"
+            ],
+            "rrf": [
+              "item_gmv",
+              "units",
+              "order_grain"
+            ],
+            "full": [
+              "item_gmv",
+              "units",
+              "order_grain"
+            ],
+            "previous": [
+              "item_gmv",
+              "units",
+              "order_grain"
+            ]
+          }
+        },
+        {
+          "id": "T34",
+          "target": "aov",
+          "question": "上次大促那天，顾客结账时平均一单付了多少钱？按退款之前的数看。",
+          "rank": {
+            "bm25": 2,
+            "cosine": 2,
+            "rrf": 2,
+            "full": 1,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "refund_amount",
+              "aov",
+              "refund_cohort"
+            ],
+            "cosine": [
+              "refund_amount",
+              "aov",
+              "full_refunds"
+            ],
+            "rrf": [
+              "refund_amount",
+              "aov",
+              "refund_cohort"
+            ],
+            "full": [
+              "aov",
+              "refund_amount",
+              "refund_cohort"
+            ],
+            "previous": [
+              "refund_amount",
+              "aov",
+              "refund_cohort"
+            ]
+          }
+        },
+        {
+          "id": "T35",
+          "target": "traffic_orders",
+          "question": "昨天的流量报表上，各渠道分别贡献了多少笔转化订单？",
+          "rank": {
+            "bm25": 2,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 1,
+            "previous": 1
+          },
+          "top3": {
+            "bm25": [
+              "conversion",
+              "traffic_orders",
+              "order_count"
+            ],
+            "cosine": [
+              "traffic_orders",
+              "conversion",
+              "channel_scope"
+            ],
+            "rrf": [
+              "traffic_orders",
+              "conversion",
+              "order_count"
+            ],
+            "full": [
+              "traffic_orders",
+              "conversion",
+              "order_count"
+            ],
+            "previous": [
+              "traffic_orders",
+              "conversion",
+              "order_count"
+            ]
+          }
+        },
+        {
+          "id": "T36",
+          "target": "full_refund_rate",
+          "question": "12 月付过款的订单中，最终把实付款全部退回去的占多少？只退一部分的不算在分子里。",
+          "rank": {
+            "bm25": 3,
+            "cosine": 1,
+            "rrf": 1,
+            "full": 2,
+            "previous": 2
+          },
+          "top3": {
+            "bm25": [
+              "refund_orders",
+              "refund_rate",
+              "full_refund_rate"
+            ],
+            "cosine": [
+              "full_refund_rate",
+              "full_refunds",
+              "refund_orders"
+            ],
+            "rrf": [
+              "full_refund_rate",
+              "refund_orders",
+              "refund_rate"
+            ],
+            "full": [
+              "valid_gmv",
+              "full_refund_rate",
+              "paid_gmv"
+            ],
+            "previous": [
+              "paid_gmv",
+              "full_refund_rate",
+              "refund_orders"
+            ]
+          }
+        }
+      ],
+      "transitions": {
+        "gained": [
+          "T06",
+          "T08",
+          "T12",
+          "T13",
+          "T14",
+          "T17",
+          "T21",
+          "T22",
+          "T29",
+          "T30",
+          "T34"
+        ],
+        "lost": [
+          "T09"
+        ]
+      }
+    }
+  },
   "baseline": {
     "tag": "eval-v1",
     "commit": "35ac658f4a880921283dfa9255dac201d9757096",

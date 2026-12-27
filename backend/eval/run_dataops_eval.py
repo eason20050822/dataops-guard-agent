@@ -11,6 +11,7 @@ from backend.agent.engine import Agent
 from backend.config import ROOT, Settings
 from backend.eval.experiments import NAMES, ablate, repair_probes, score_run, summarize
 from backend.eval.memory_trial import replay_core, teach_and_measure, verify_controls
+from backend.eval.retrieval_comparison import run_comparison
 from backend.eval.scoring import rate, reference
 from backend.llm import LLMClient
 from backend.semantic_layer.catalog import all_metrics
@@ -98,6 +99,7 @@ def evaluate(root: Path) -> dict:
         "version": "v2",
         "history": [_history("v1", old["architectures"]), _history("v2", current_core)],
         "memory": trial,
+        "retrieval": run_comparison(),
         "baseline": {
             "tag": old["tag"],
             "commit": old["commit"],
@@ -152,6 +154,15 @@ def main():
         " -> ".join(str(row["accuracy"]) + "%" for row in trial["curve"]),
         f"controls={trial['controls']['passed']}/{trial['controls']['total']}",
     )
+    for dataset in ("development", "holdout"):
+        methods = result["retrieval"][dataset]["methods"]
+        current = methods["full"]
+        print(
+            f"Retrieval {dataset}",
+            f"Top1={methods['previous']['top1']['passed']}->{current['top1']['passed']}/{current['top1']['total']}",
+            f"R@3={current['recall_at_3']['pct']}%",
+            f"MRR={current['mrr']:.4f}",
+        )
     for case in result["cases"]:
         outcome = case["outcomes"]["full"]
         if not outcome["passed"]:

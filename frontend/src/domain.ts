@@ -212,8 +212,30 @@ export interface EvalCase {
   rationale: string
   outcomes: Record<ArchitectureId, Outcome>
 }
+export type RetrievalMethod = 'bm25' | 'cosine' | 'rrf' | 'previous' | 'full'
+export interface RetrievalProbe {
+  total: number
+  corpus_size: number
+  sha256: string
+  methods: Record<RetrievalMethod, { top1: Rate; recall_at_3: Rate; mrr: number; misses: string[] }>
+  cases: {
+    id: string
+    target: string
+    question: string
+    rank: Record<RetrievalMethod, number | null>
+    top3: Record<RetrievalMethod, string[]>
+  }[]
+}
+export interface RetrievalExperiment {
+  baseline_commit: string
+  reranker_commit: string
+  titles: Record<string, string>
+  development: RetrievalProbe
+  holdout: RetrievalProbe
+}
 export interface Report {
   version: string
+  retrieval?: RetrievalExperiment
   warehouse: {
     seed: number
     secondary_seed: number

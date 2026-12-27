@@ -3,6 +3,7 @@ import { BookOpen, Download } from 'lucide-react'
 import type { Report } from '../domain'
 import Cases from './Cases'
 import Comparison from './Comparison'
+import Retrieval from './Retrieval'
 import { fraction, measures, models, percent, type EvaluationProps } from './metrics'
 import './evaluation.css'
 
@@ -109,6 +110,7 @@ export default function Evaluation(props: EvaluationProps) {
         </dl>
       )}
       <Comparison report={report} />
+      {report.retrieval && <Retrieval experiment={report.retrieval} />}
       <Cases key={report.version} {...props} />
     </div>
   )
