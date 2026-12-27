@@ -332,6 +332,7 @@ class Agent:
         rewrite: Rewrite | None,
     ) -> Iterator[Stage | Run]:
         from backend.analysis import analyze, describe_drill
+        from backend.analysis.summary import LAST_COHORT
 
         run = flow.result
         outcome = run_with_repair(self.warehouse, plans[0][1], rewrite, prior=run.repairs)
@@ -361,6 +362,11 @@ class Agent:
         if not run.rows:
             run.status = "empty"
             run.message = "当前条件下没有可用记录，已保留原筛选范围。"
+            if intent and intent.metric == "retention" and intent.start > LAST_COHORT.isoformat():
+                run.message = (
+                    f"注册批次尚无完整次月，最晚可查看 {LAST_COHORT:%Y 年 %m 月} 的注册用户。"
+                )
+                run.analysis.summary = run.message
         stage = flow.mark("已完成数值校验和图表推荐。" if run.rows else run.message)
         if run.status == "completed":
             self._remember(run)

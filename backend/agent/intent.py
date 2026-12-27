@@ -5,11 +5,13 @@ from dataclasses import dataclass
 from datetime import date
 
 from backend.agent.calendar_window import WindowError, parse_window
+from backend.agent.filters import extract_items, filter_window_text, refund_reason, ticket_filter
+from backend.agent.qualifiers import Clarify, refine_measure, validate_scope
 from backend.models import Match
 from backend.semantic_layer.catalog import literal_metrics
 from backend.semantic_layer.facets import measurement_text
 from backend.semantic_layer.search import normalize
-from backend.warehouse.generator import CHANNELS, PRODUCTS, REGIONS
+from backend.warehouse.generator import CHANNELS, REGIONS
 
 REVENUE = {"paid_gmv", "net_gmv", "valid_gmv"}
 EXPLAINABLE = {
@@ -20,10 +22,6 @@ EXPLAINABLE = {
     "shipping_delay",
     "avg_delivery",
 }
-
-
-class Clarify(ValueError):
-    """Ask for a narrower scope instead of supplying an unrelated answer."""
 
 
 @dataclass(frozen=True)
@@ -43,6 +41,10 @@ class Intent:
     ascending: bool = False
     refund_kind: str = ""
     settlement: bool = False
+    batch: str = ""
+    reason: str = ""
+    ticket_type: str = ""
+    ticket_date: bool = False
 
     @property
     def scope(self) -> str:
@@ -55,6 +57,10 @@ class Intent:
                     self.channel,
                     self.category,
                     self.sku,
+                    self.batch,
+                    self.reason,
+                    self.ticket_type,
+                    "按工单创建日" if self.ticket_date else "",
                     self.refund_kind,
                     "按退款日" if self.settlement else "",
                 ),
@@ -104,9 +110,10 @@ _PATTERNS = {
 SUPPORTED_METRICS = frozenset(_PATTERNS)
 
 _DIMENSIONS = {
-    "月份": r"逐月|每月|按月|月度|分月|各月|月趋势|月走势|月均趋势|月份",
-    "季度": r"按季|每季|各季|逐季|季度趋势|分季",
-    "日期": r"逐日|按日|每日|按天|日度|每天|各天",
+    "年份": r"按年|每年|各年|逐年|分年|年度趋势|哪(?:个|一)?年",
+    "月份": r"哪(?:个|一)?月|逐月|每月|按月|月度|分月|各月|月趋势|月走势|月均趋势|月份",
+    "季度": r"哪(?:个|一)?季|按季|每季|各季|逐季|季度趋势|分季",
+    "日期": r"哪(?:一)?[天日]|逐日|按日|每日|按天|日度|每天|各天",
     "批次": r"批次",
     "原因": r"退款原因|退货原因|退款理由|各原因",
     "工单类型": r"工单(?:分类|类型|类别)|各类工单|按类型",
@@ -173,7 +180,7 @@ def _rank(q: str) -> tuple[int, bool]:
     cap = re.search(
         r"(?:top|前(?!天|日)|最[高低多少]的?)"
         + number
-        + r"(?![\d一二两三四五六七八九十年月日天周季])",
+        + r"(?![\d零一二两三四五六七八九十]|个?(?:自然)?[年月日天周季])",
         q,
     )
     ascending = any(
@@ -194,43 +201,19 @@ def _rank(q: str) -> tuple[int, bool]:
     return n, ascending
 
 
-def _check_scope(q: str, metric: str) -> None:
-    if re.search(
-        r"城市|各市|省份|各省|[东西南北]京|上海|深圳|杭州|广州|成都|武汉|重庆|江苏|浙江|广东|华中|华西|东北|西南|西北",
-        q,
-    ):
-        raise Clarify("用户只记录华东、华南、华北、西部四个区域，无法按省市查询。")
-    # Defined exclusions are intrinsic to some canonical metrics (valid orders, etc.).
-    scope = re.sub(
-        r"(?:排除|剔除|不含|去掉)(?:测试(?:账号|用户|账户)(?:和|及|、)?)?(?:全额?退(?:款|单)?单?)",
-        "",
-        q,
-    )
-    scope = re.sub(r"(?:排除|剔除|不含|去掉)(?:测试(?:账号|用户|账户))", "", scope)
-    if re.search(
-        r"不含|去掉|不算|排除|以外|除外|剔除|除了|除去|不要|不包括|非(?:华东|华南|华北|西部|广告|推荐|社交|自然)",
-        scope,
-    ):
-        raise Clarify("暂不支持该排除条件。请按区域、渠道或品类查看分组结果。")
-    if re.search(r"(?:包含|包括|计入|只看|仅看|只统计)(?:所有|全部)?测试(?:用户|账号|账户)", q):
-        raise Clarify("业务报表只统计正式用户，无法包含测试账号。")
-    if re.search(r"(?:大于|小于|不低于|不少于|超过|[><=]|满|达到)(?:等于)?\d+", q):
-        if metric == "high_value" and not re.search(
-            r"(?:不少于|大于等于|达到|满|>=)2000(?![\d.])", q
-        ):
-            raise Clarify("高价值客户按期末近 90 天累计实付至少 2,000 元统计。")
-        if metric not in {"high_value", "shipping_delay"}:
-            raise Clarify("当前口径暂不支持自定义数值条件，请按标准口径查询。")
-    if metric == "shipping_delay" and re.search(r"(?:超过|大于|>=?)(?!7天)\d+天", q):
-        raise Clarify("履约延迟率固定按配送超过 7 天计算。")
-
-
 def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
-    q = re.sub(r"\s+", "", normalize(question)).replace("≥", ">=")
+    items = extract_items(normalize(question))
+    sku, batch = items.sku, items.batch
+    q = re.sub(r"\s+", "", items.text).replace("≥", ">=")
     q = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", q)
     if "响应" in q and any(word in q for word in ("客服", "工单", "首次", "时间", "时长")):
         raise Clarify("数仓只记录工单解决时长，无法计算首次响应时间。")
-    metric = _select_metric(q, matches)
+    reason = refund_reason(q)
+    ticket_type, ticket_date = ticket_filter(q)
+    metric_text = q.replace(reason, "") if reason else q
+    if ticket_type:
+        metric_text = metric_text.replace(ticket_type, "")
+    metric = refine_measure(metric_text, _select_metric(metric_text, matches))
     if not metric:
         raise Clarify("请补充要看的指标，例如「2025 年按月净 GMV」或「各渠道复购率」。")
     # Excluding fully refunded orders changes the *population*, not the refund
@@ -240,7 +223,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         metric = valid.get(metric, metric)
         if metric not in {"valid_gmv", "valid_orders", "valid_aov", "repeat_rate"}:
             raise Clarify("排除全退订单仅支持有效 GMV、有效订单数、有效客单价和复购率。")
-    _check_scope(q, metric)
+    validate_scope(measurement_text(q), metric)
     q = re.sub(r"推荐(?:一下|几个|一些|给我|(?=前[一二三四五六七八九十\d]+))", "", q)
     regions = [name for name in REGIONS if name in q]
     channel_text = re.sub("自然[月年日周季]", "", q)
@@ -250,15 +233,25 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         raise Clarify("目前可筛选单个值，或按区域、渠道、品类展示全部分组。")
     region = regions[0] if regions else ""
     channel = channels[0] if channels else ""
-    if channel == "广告" and "广告渠道" not in q and metric in ("campaign_roi", "campaign_spend"):
+    if (
+        channel == "广告"
+        and metric in ("campaign_roi", "campaign_spend")
+        and not re.search(
+            r"广告渠道|渠道(?:为|是|选|等于|=)?广告|(?:只看|仅看|仅统计|限定|筛选|只统计)广告", q
+        )
+    ):
         channel = ""
     category = categories[0] if categories else ""
-    skus = set(re.findall(r"[a-z]{2}-\d{2,}", q.upper(), flags=re.I))
-    if len(skus) > 1:
-        raise Clarify("一次支持筛选一个 SKU，也可以按 SKU 分组比较全店商品。")
-    sku = next(iter(skus), "")
-    if sku and sku not in {row[0] for row in PRODUCTS}:
-        raise Clarify("商品库中没有这个 SKU，请核对商品编码。")
+    if ticket_date and re.search(r"按(?:订单|下单)日", q):
+        raise Clarify("请只选下单日或工单创建日作为工单统计日期。")
+    if reason and metric not in {"refund_amount", "refund_orders", "full_refunds"}:
+        raise Clarify("按原因筛选仅支持退款金额和退款单量，请单独查询。")
+    if (ticket_type or ticket_date) and metric not in {
+        "ticket_count",
+        "resolution",
+        "satisfaction",
+    }:
+        raise Clarify("工单类型与创建日只适用于工单数、解决时长和满意度。")
     view = q
     if region:
         view = re.sub(region + r"(?:地区|区域|大区|区|地域)?", "", view)
@@ -266,7 +259,18 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         view = re.sub(channel + r"(?:渠道)?", "", view)
     if category:
         view = re.sub(category + r"(?:品类|类目|类)?", "", view)
+    if reason:
+        view = re.sub(r"退款原因(?:为|是)?" + reason, "", view)
+    if ticket_type:
+        view = re.sub(r"工单(?:类型|类别)(?:为|是)?" + ticket_type, "", view)
     dimensions = [name for name, pattern in _DIMENSIONS.items() if re.search(pattern, view)]
+    if (
+        not dimensions
+        and "2024" in q
+        and "2025" in q
+        and re.search(r"分别|对比|比较|每年|按年|各年", q)
+    ):
+        dimensions.append("年份")
     if "渠道" in view and not channel and "渠道" not in dimensions:
         dimensions.append("渠道")
     if len(dimensions) > 1 and not re.search(r"归因|为什么|下钻|为何|找原因|根因|拖累|怎么回事", q):
@@ -278,7 +282,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         dimension = "月份"
     if dimension in {"品类", "商品", "SKU", "批次"} and metric == "paid_gmv":
         metric = "item_gmv"
-    if metric == "paid_gmv" and (category or sku):
+    if metric == "paid_gmv" and (category or sku or batch):
         metric = "item_gmv"
     attr = any(
         t in q
@@ -299,17 +303,43 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
             "贡献度",
         )
     )
+    if "同比" in q and "环比" in q:
+        raise Clarify("同比和环比使用不同基期，请分别查看。")
+    explicit_previous = bool(
+        re.search(r"(?:相比|对比|较)(?:上个?季度?|上个?月|q[1-4]|第?[一二三四1-4]季度)", q)
+    )
     comparison = (
-        "同比" if "同比" in q or "去年同期" in q else ("环比" if "环比" in q or attr else "")
+        "同比"
+        if "同比" in q or "去年同期" in q
+        else ("环比" if "环比" in q or attr or explicit_previous else "")
     )
     attr = attr or (bool(comparison) and not dimension and metric in EXPLAINABLE)
-    if attr and (metric not in EXPLAINABLE or category or sku):
+    if attr and (
+        metric not in EXPLAINABLE
+        or category
+        or sku
+        or batch
+        or reason
+        or ticket_type
+        or ticket_date
+    ):
         raise Clarify("归因支持按区域或渠道分析净 GMV、实付、退款额、退款率和配送时效。")
-    if comparison and not attr and dimension not in {"月份", "季度"}:
+    if attr and set(dimensions).difference({"区域", "渠道", "月份", "批次", "SKU", "原因", "商品"}):
+        raise Clarify("归因可下钻区域、渠道、月份、退款原因和商品批次。请移除其他分组。")
+    if attr and not region and not channel and {"区域", "渠道"}.issubset(dimensions):
+        raise Clarify("每次归因展示一个贡献维度，请选择区域或渠道。")
+    if attr and "渠道" in dimensions and not channel:
+        dimension = "渠道"
+    if comparison and not attr and dimension not in {"月份", "季度", "年份"}:
         raise Clarify("请指定按月或按季度查看同比、环比趋势。")
-    if attr and not re.search(r"20\d\d|q\d|季|月|天|日|周|星期|今年|去年|半年|二〇|二零", q):
+    has_window = re.search(
+        r"20\d\d|q\d|季|月|天|日|周|星期|今年|去年|半年|二〇|二零|元旦|国庆|春节|双十|618", q
+    )
+    if batch and not has_window:
+        q += "20" + batch[1:].lower()
+    if attr and not has_window:
         q += "2025q4"
-    start, end, period = _window(measurement_text(q), metric)
+    start, end, period = _window(filter_window_text(measurement_text(q)), metric)
     limit, ascending = _rank(q)
     if (
         dimension == "日期"
@@ -330,6 +360,8 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         raise Clarify("按退款日或退款类型筛选仅支持查询退款金额和单量。")
     if limit < 200 and not dimension and metric in {"units", "item_gmv", "gross_profit"}:
         dimension = "商品"
+    if not dimension and limit < 200:
+        raise Clarify("请指定按商品、区域、渠道或时间等哪个维度排名。")
     return Intent(
         metric,
         start,
@@ -346,4 +378,8 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         ascending,
         kind,
         settlement,
+        batch,
+        reason,
+        ticket_type,
+        ticket_date,
     )

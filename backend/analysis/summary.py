@@ -5,12 +5,21 @@ from calendar import monthrange
 from datetime import date, timedelta
 
 from backend.agent.intent import Intent
+from backend.agent.planner import REFUNDS
 from backend.models import Analysis, Chart, Indicator, Row
+from backend.warehouse.generator import END
 
 from .measures import ADDITIVE, UNITS, change, display, indicator
 from .sandbox import calculate, is_number, total
 
-_TIME = {"日期", "月份", "季度"}
+_TIME = {"日期", "月份", "季度", "年份"}
+# A signup cohort needs *all* of the next calendar month. The synthetic
+# snapshot ends on the last day of a month. See planner._customers.
+LAST_COHORT = END.replace(day=1) - timedelta(days=1)
+# Bounds from generator._service and populate. Late parcels generate refunds
+# within 7 days, other parcels within 5 delivery days + 4 processing days.
+_REFUND_LAG = timedelta(days=max(7, 5 + 4))
+_DELIVERY_LAG = timedelta(days=15)
 _GROUPS = {"区域", "渠道", "品类", "商品", "SKU", "批次", "原因", "工单类型", "活动"}
 _ADVICE = {
     "退款率": "按退款原因和批次拆分，并同时核对各组支付单量。",
@@ -38,18 +47,20 @@ def _prior(label: str, dimension: str, compare: str) -> str | None:
     """Match a calendar period, not the previous available row."""
     yearly = compare == "同比"
     try:
-        if dimension == "日期":
+        if dimension == "年份" and re.fullmatch(r"[1-9][0-9]{3}", label):
+            return f"{int(label) - 1:04}"
+        if dimension == "日期" and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", label):
             current = date.fromisoformat(label)
             prior = (
                 current.replace(year=current.year - 1) if yearly else current - timedelta(days=1)
             )
             return str(prior)
-        if dimension == "月份" and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", label):
+        if dimension == "月份" and re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", label):
             year, month = map(int, label.split("-"))
             if yearly:
                 return f"{year - 1:04}-{month:02}"
             return f"{year - (month == 1):04}-{month - 1 or 12:02}"
-        if dimension == "季度" and re.fullmatch(r"\d{4} Q[1-4]", label):
+        if dimension == "季度" and re.fullmatch(r"[0-9]{4} Q[1-4]", label):
             year, q = map(int, label.split(" Q"))
             if yearly:
                 return f"{year - 1:04} Q{q}"
@@ -60,21 +71,42 @@ def _prior(label: str, dimension: str, compare: str) -> str | None:
 
 
 def _partial_periods(i: Intent, group: str) -> set[str]:
-    """Do not present a partial month's receipts as a full-period comparison."""
+    """Compare coverage of actual cohorts, not just the requested dates."""
     if group == "日期":
         return set()
     start, end = date.fromisoformat(i.start), date.fromisoformat(i.end)
-    quarter = group == "季度"
+    if i.metric == "retention":
+        end = min(end, LAST_COHORT)
+    months = {"月份": 1, "季度": 3, "年份": 12}[group]
 
     def label(day: date) -> str:
-        return f"{day.year} Q{(day.month - 1) // 3 + 1}" if quarter else str(day)[:7]
+        if group == "年份":
+            return str(day.year)
+        if group == "季度":
+            return f"{day.year} Q{(day.month - 1) // 3 + 1}"
+        return str(day)[:7]
 
     partial = set()
-    if start.day != 1 or (quarter and start.month % 3 != 1):
+    if start.day != 1 or (start.month - 1) % months:
         partial.add(label(start))
-    if end.day != monthrange(end.year, end.month)[1] or (quarter and end.month % 3 != 0):
+    if end.day != monthrange(end.year, end.month)[1] or end.month % months:
         partial.add(label(end))
     return partial
+
+
+def _observation(i: Intent, result: Analysis) -> Analysis:
+    """Surface censoring in the visible summary as well as the detail view."""
+    end = date.fromisoformat(i.end)
+    if i.metric == "retention":
+        if end > LAST_COHORT:
+            result.summary += f"注册批次截至 {LAST_COHORT}。"
+        result.caveat += "只统计有完整次月观察期的注册批次。"
+    elif i.metric in REFUNDS and not i.settlement and end > END - _REFUND_LAG:
+        result.summary += f"退款仅计至 {END}。"
+        result.caveat += "按下单日归集已结算退款，末期订单仍可能发生退款。"
+    elif i.metric in {"shipping_delay", "avg_delivery"} and end > END - _DELIVERY_LAG:
+        result.caveat += f"配送天数为模拟的最终用时，末期订单可能在 {END} 后送达。"
+    return result
 
 
 def _extreme(row: Row, group: str, measure: str, name: str) -> Indicator:
@@ -87,7 +119,8 @@ def _extreme(row: Row, group: str, measure: str, name: str) -> Indicator:
 
 
 def _trend(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
-    unit, compare = UNITS[metric], i.comparison or "环比"
+    unit = UNITS[metric]
+    compare = i.comparison or ("同比" if group == "年份" else "环比")
     periods = {r[group]: r[metric] for r in rows}
     latest = rows[-1]
     key, value = latest[group], latest[metric]
@@ -96,13 +129,27 @@ def _trend(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
     incomplete = key in partial or prior in partial
     previous = None if incomplete else periods.get(prior)
     kpi = indicator(metric, value, previous, prior or "", compare)
-    summary = f"{key} 的{metric}为 {display(value, unit)}{change(kpi, compare)}。"
-    low, high = min(rows, key=lambda r: r[metric]), max(rows, key=lambda r: r[metric])
-    if low[metric] != high[metric]:
-        summary += f"返回区间内，{high[group]} 最高，为 {display(high[metric], unit)}。"
+    caption = key
+    if key in partial:
+        caption = f"{key}（部分时段）"
+        kpi.hint = f"{key} 覆盖不完整"
+    summary = f"{caption} 的{metric}为 {display(value, unit)}{change(kpi, compare)}。"
+    complete = [r for r in rows if r[group] not in partial]
+    indicators = [kpi]
+    if key not in partial and len(complete) >= 2:
+        low, high = min(complete, key=lambda r: r[metric]), max(complete, key=lambda r: r[metric])
+        if low[metric] != high[metric]:
+            scope = "完整期" if len(complete) < len(rows) else "区间"
+            summary += f"{scope}内，{high[group]} 最高，为 {display(high[metric], unit)}。"
+            indicators.extend(
+                [
+                    _extreme(high, group, metric, scope + "最高"),
+                    _extreme(low, group, metric, scope + "最低"),
+                ]
+            )
     caveat = ""
     if incomplete:
-        caveat = "对比区间含不完整的月份或季度，未计算涨跌。"
+        caveat = f"对比区间含不完整的{group}，未计算涨跌。"
     elif previous is None:
         caveat = f"结果中缺少{compare}的对应期间，未计算涨跌。"
     elif kpi.delta is None:
@@ -111,15 +158,9 @@ def _trend(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
         caveat += "首尾有不完整期间，图中按实际覆盖天数汇总。"
     if len(rows) == 200:
         caveat += "当前仅显示前 200 期。"
-    if metric == "次月留存率":
-        caveat += "只统计有完整次月观察期的注册批次。"
     return Analysis(
         chart=Chart(type="line", x=group, series=[metric], unit=unit, title=f"{metric}趋势"),
-        indicators=[
-            kpi,
-            _extreme(high, group, metric, "区间最高"),
-            _extreme(low, group, metric, "区间最低"),
-        ],
+        indicators=indicators,
         summary=summary,
         actions=[_ADVICE.get(metric, f"按区域或渠道核对 {key} 的{metric}。")],
         caveat=caveat,
@@ -133,8 +174,16 @@ def _grouped(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
     pie = aggregate and group not in _TIME and 2 <= len(rows) <= 6 and low[metric] > 0
     indicators = []
     count = len(rows)
-    if count == 1:
-        summary = f"{high[group]}的{metric}为 {display(high[metric], unit)}。"
+    ranked_time = group in _TIME and i.limit < 200
+    partial = _partial_periods(i, group) if group in _TIME else set()
+    focus = high
+    if ranked_time:
+        focus, direction = (low, "最低") if i.ascending else (high, "最高")
+        summary = f"{focus[group]} 的{metric}{direction}，为 {display(focus[metric], unit)}。"
+        indicators.append(_extreme(focus, group, metric, metric + direction))
+    elif count == 1:
+        qualifier = "（部分时段）" if high[group] in partial else ""
+        summary = f"{high[group]}{qualifier}的{metric}为 {display(high[metric], unit)}。"
         indicators.append(_extreme(high, group, metric, metric))
     elif high[metric] == low[metric]:
         summary = f"返回的 {count} 组{metric}均为 {display(high[metric], unit)}。"
@@ -158,8 +207,12 @@ def _grouped(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
     caveat = ""
     if i.limit < 200 or len(rows) == 200:
         caveat = "当前展示可能只涵盖部分分组，未推算总体。"
-    elif unit == "%":
+    elif unit == "%" and count > 1:
         caveat = "各组分母可能不同，不能用百分比的简单平均代表总体。"
+    if ranked_time and partial:
+        caveat += f"排名含不完整的{group}，采用实际覆盖范围。"
+    elif high[group] in partial:
+        caveat += f"当前{group}覆盖不完整，仅统计查询范围内的可观测记录。"
     return Analysis(
         chart=Chart(
             type="pie" if pie else "bar",
@@ -170,7 +223,7 @@ def _grouped(i: Intent, rows: list[Row], group: str, metric: str) -> Analysis:
         ),
         indicators=indicators,
         summary=summary,
-        actions=[_ADVICE.get(metric, f"查看 {high[group]} 的明细，并核对其他{group}的规模。")],
+        actions=[_ADVICE.get(metric, f"查看 {focus[group]} 的明细，并核对其他{group}的规模。")],
         caveat=caveat,
     )
 
@@ -187,11 +240,12 @@ def summarize(i: Intent, rows: list[Row]) -> Analysis:
             return fallback(rows)
         value = rows[0][metric]
         unit = UNITS[metric]
-        return Analysis(
+        result = Analysis(
             indicators=[Indicator(label=metric, value=value, unit=unit, hint=i.scope)],
             summary=f"{i.scope}，{metric}为 {display(value, unit)}。",
             actions=[_ADVICE.get(metric, "按月拆分同一指标，查看各期差异。")],
         )
+        return _observation(i, result)
     group = columns[0]
     if group not in _GROUPS | _TIME:
         return fallback(rows)
@@ -200,8 +254,11 @@ def summarize(i: Intent, rows: list[Row]) -> Analysis:
         labels
     ):
         return fallback(rows)
-    if group in _TIME and i.limit == 200 and len(rows) > 1:
-        if labels != sorted(labels) or not all(_prior(x, group, "环比") for x in labels):
+    if group in _TIME:
+        if not all(_prior(x, group, "环比") for x in labels):
             return fallback(rows)
-        return _trend(i, rows, group, metric)
-    return _grouped(i, rows, group, metric)
+        if i.limit == 200 and len(rows) > 1:
+            if labels != sorted(labels):
+                return fallback(rows)
+            return _observation(i, _trend(i, rows, group, metric))
+    return _observation(i, _grouped(i, rows, group, metric))

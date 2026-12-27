@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from backend.agent.intent import Clarify, Intent, parse_intent
-from backend.agent.planner import Context, required_tables
+from backend.agent.planner import ITEMS, Context, required_tables
 from backend.models import Experience, Match
 from backend.semantic_layer.catalog import by_id, retrieve
 from backend.semantic_layer.schema import linked_tables, prompt_schema
@@ -54,6 +54,8 @@ def _rules(i: Intent | None, hits: list[Match]) -> list[Match]:
         keys.append("order_grain")
     elif i.metric in {"campaign_roi", "campaign_spend"}:
         keys.append("channel_scope")
+    if (i.sku or i.batch) and i.metric not in ITEMS:
+        keys.append("order_grain")
     if i.comparison and not i.attribution:
         keys.append("yoy" if i.comparison == "同比" else "mom")
     candidates = {match.id: match for match in hits}
@@ -113,6 +115,17 @@ def ground(
         if intent.refund_kind:
             comparison = ">=" if intent.refund_kind == "全额退款" else "<"
             prompt += f"仅统计 {intent.refund_kind}，要求 refunds.amount {comparison} orders.paid_amount。"
+    if variant == "full" and intent:
+        if intent.batch or intent.sku:
+            prompt += f"\n限定商品明细为 {intent.sku or '全部 SKU'}、{intent.batch or '全部批次'}。"
+            if intent.metric not in ITEMS:
+                prompt += "仅统计包含该明细的订单，使用 EXISTS 取整单，每个订单仅计一次。"
+        if intent.reason:
+            prompt += f"\n退款原因限定为 refunds.reason = '{intent.reason}'。"
+        if intent.ticket_type:
+            prompt += f"\n工单限定为 support_tickets.category = '{intent.ticket_type}'。"
+        if intent.ticket_date:
+            prompt += "\n以 support_tickets.created_at 筛选和分桶，按已支付、非测试订单关联工单。"
     all_schema = _prompt(list(TABLES), [], [])
     return Grounding(
         intent,

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from backend.agent.filters import BATCHES, REASONS, TICKET_TYPES
 from backend.agent.intent import Clarify, Intent
 from backend.warehouse.generator import CHANNELS, PRODUCTS, REGIONS
 
@@ -23,7 +24,17 @@ REFUNDS = {
     "valid_aov",
     "repeat_rate",
 }
-TIME = {"月份", "日期", "季度"}
+TIME = {"月份", "日期", "季度", "年份"}
+# Filter orders through a semi-join instead of multiplying them by matching lines.
+ORDER_LINE_SCOPES = {
+    "order_count",
+    "refund_rate",
+    "refund_orders",
+    "full_refunds",
+    "full_refund_rate",
+    "shipping_delay",
+    "avg_delivery",
+}
 VALID = "COALESCE(r.amount, 0) < o.paid_amount"
 NET = "o.paid_amount - COALESCE(r.amount, 0)"
 # Column aliases are also the chart's measure names. Percentages are in percentage points.
@@ -92,8 +103,10 @@ def required_tables(i: Intent) -> list[str]:
     result = ["orders", "users"]
     if i.attribution or m in REFUNDS:
         result.append("refunds")
-    if i.attribution or m in ITEMS:
-        result.extend(["order_items", "products"])
+    if i.attribution or m in ITEMS or i.sku or i.batch:
+        result.append("order_items")
+        if i.attribution or m in ITEMS or i.sku:
+            result.append("products")
     if m in TICKETS:
         result.append("support_tickets")
     if m in CAMPAIGNS or i.dimension == "活动":
@@ -107,6 +120,9 @@ def _validate(i: Intent):
         (i.channel, CHANNELS),
         (i.category, tuple(row[2] for row in PRODUCTS)),
         (i.sku, tuple(row[0] for row in PRODUCTS)),
+        (i.batch, BATCHES),
+        (i.reason, REASONS),
+        (i.ticket_type, TICKET_TYPES),
     ):
         if value and value not in allowed:
             raise Clarify("筛选条件在当前快照中不存在。")
@@ -123,8 +139,18 @@ def _validate(i: Intent):
         "full_refunds",
     }:
         raise Clarify("退款日和退款类型仅支持退款金额和退款单量。")
-    if i.metric not in ITEMS and (i.sku or i.category):
-        raise Clarify("商品筛选支持销量、商品销售额、毛利与毛利率，避免多件订单重复计费。")
+    if i.category and i.metric not in ITEMS:
+        raise Clarify("按品类筛选支持销量、商品销售额、毛利与毛利率，避免多件订单重复计费。")
+    if (i.sku or i.batch) and i.metric not in ITEMS | ORDER_LINE_SCOPES:
+        raise Clarify("商品和批次可查询销量、销售额、毛利，或含该商品的订单数、退款率和配送表现。")
+    if i.reason and i.metric not in {"refund_amount", "refund_orders", "full_refunds"}:
+        raise Clarify("按原因筛选仅支持退款金额和退款单量。")
+    if type(i.ticket_date) is not bool or (
+        (i.ticket_type or i.ticket_date) and i.metric not in TICKETS - {"ticket_rate"}
+    ):
+        raise Clarify("按工单日期或类型选择仅支持工单数、解决时长和满意度。")
+    if i.sku and i.category and (i.sku, i.category) not in {(row[0], row[2]) for row in PRODUCTS}:
+        raise Clarify("该 SKU 不属于指定品类，请核对商品目录。")
 
 
 def _dimension(i: Intent, day: str, owner: str) -> str:
@@ -132,6 +158,7 @@ def _dimension(i: Intent, day: str, owner: str) -> str:
     if not dim:
         return ""
     time = {
+        "年份": f"SUBSTR({day}, 1, 4)",
         "月份": f"SUBSTR({day}, 1, 7)",
         "日期": day,
         "季度": f"SUBSTR({day},1,4) || ' Q' || ((CAST(SUBSTR({day},6,2) AS INTEGER)-1)/3+1)",
@@ -162,8 +189,24 @@ def _filters(i: Intent, day: str, owner: str, linked: bool) -> list[str]:
         where.append(f"{owner}.channel = '{i.channel}'")
     if i.category:
         where.append(f"p.category = '{i.category}'")
-    if i.sku:
-        where.append(f"p.sku = '{i.sku}'")
+    if i.metric in ITEMS:
+        if i.sku:
+            where.append(f"p.sku = '{i.sku}'")
+        if i.batch:
+            where.append(f"i.batch_no = '{i.batch}'")
+    elif i.sku or i.batch:
+        lines = "order_items i"
+        filters = ["i.order_id = o.order_id"]
+        if i.sku:
+            lines += " JOIN products p ON p.product_id = i.product_id"
+            filters.append(f"p.sku = '{i.sku}'")
+        if i.batch:
+            filters.append(f"i.batch_no = '{i.batch}'")
+        where.append(f"EXISTS (SELECT 1 FROM {lines} WHERE {' AND '.join(filters)})")
+    if i.reason:
+        where.append(f"r.reason = '{i.reason}'")
+    if i.ticket_type:
+        where.append(f"t.category = '{i.ticket_type}'")
     return where
 
 
@@ -241,7 +284,7 @@ def _customers(i: Intent, context: Context, dim: str, where: list[str], source: 
 
 
 def _campaign(i: Intent, context: Context) -> str:
-    if i.dimension not in ("活动", "渠道", "季度", "") or i.region:
+    if i.dimension not in ("活动", "渠道", "季度", "年份", "") or i.region:
         raise Clarify("活动费用按季度及渠道记录，不支持按月或地区分摊。")
     if i.start[5:] not in ("01-01", "04-01", "07-01", "10-01") or i.end[5:] not in (
         "03-31",
@@ -297,9 +340,11 @@ def compile_sql(i: Intent, context: Context) -> str:
         day, owner, source = "o.order_date", "u", "orders o JOIN users u ON u.user_id = o.user_id"
     if i.settlement:
         day = "r.refund_date"
+    if i.ticket_date:
+        day = "t.created_at"
     dim = _dimension(i, day, owner)
     where = _filters(i, day, owner, context.linked)
-    if day in {"o.order_date", "r.refund_date"} and m != "cancel_rate":
+    if day in {"o.order_date", "r.refund_date", "t.created_at"} and m != "cancel_rate":
         where.append("o.status = 'paid'")
     if m in REFUNDS:
         source += " LEFT JOIN refunds r ON r.order_id = o.order_id"

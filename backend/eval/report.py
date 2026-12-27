@@ -125,7 +125,7 @@ def _section_history(data: dict) -> list[str]:
         "```",
         "",
         f"**还修正了一项不公平对照。** v1 的 Direct 缺少 `is_test = 0`，EX 为 {_score(before['architectures'][0]['ex'])}，Schema 为 {_score(before['architectures'][1]['ex'])}。"
-        f"统一过滤后，v2 原卷两组分别为 {_score(after['architectures'][0]['ex'])} 和 {_score(after['architectures'][1]['ex'])}。本例中，表结构裁剪的稳定收益体现在输入长度。",
+        f"统一过滤后，v2 原卷两组分别为 {_score(after['architectures'][0]['ex'])} 和 {_score(after['architectures'][1]['ex'])}。共享解析器修正 M06 的金额退款率后，两组对照都能识别这个分母。本例中，表结构裁剪的稳定收益体现在输入长度。",
     ]
 
 

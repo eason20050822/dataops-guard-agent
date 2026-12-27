@@ -166,14 +166,14 @@
           "id": "direct",
           "name": "Baseline-DirectSQL",
           "ex": {
-            "passed": 15,
+            "passed": 16,
             "total": 30,
-            "pct": 50.0
+            "pct": 53.33
           },
           "semantic": {
-            "passed": 3,
+            "passed": 4,
             "total": 12,
-            "pct": 25.0
+            "pct": 33.33
           },
           "attribution": {
             "passed": 0,
@@ -197,14 +197,14 @@
           "id": "schema",
           "name": "SchemaRAG-Only",
           "ex": {
-            "passed": 15,
+            "passed": 16,
             "total": 30,
-            "pct": 50.0
+            "pct": 53.33
           },
           "semantic": {
-            "passed": 3,
+            "passed": 4,
             "total": 12,
-            "pct": 25.0
+            "pct": 33.33
           },
           "attribution": {
             "passed": 0,
@@ -221,8 +221,8 @@
             "total": 5,
             "pct": 0.0
           },
-          "tokens": 268.8,
-          "savings": 51.26
+          "tokens": 270.6,
+          "savings": 50.94
         },
         {
           "id": "full",
@@ -3966,14 +3966,14 @@
       "id": "direct",
       "name": "Baseline-DirectSQL",
       "ex": {
-        "passed": 15,
+        "passed": 16,
         "total": 35,
-        "pct": 42.86
+        "pct": 45.71
       },
       "semantic": {
-        "passed": 3,
+        "passed": 4,
         "total": 17,
-        "pct": 17.65
+        "pct": 23.53
       },
       "attribution": {
         "passed": 0,
@@ -3997,14 +3997,14 @@
       "id": "schema",
       "name": "SchemaRAG-Only",
       "ex": {
-        "passed": 15,
+        "passed": 16,
         "total": 35,
-        "pct": 42.86
+        "pct": 45.71
       },
       "semantic": {
-        "passed": 3,
+        "passed": 4,
         "total": 17,
-        "pct": 17.65
+        "pct": 23.53
       },
       "attribution": {
         "passed": 0,
@@ -4021,8 +4021,8 @@
         "total": 5,
         "pct": 0.0
       },
-      "tokens": 309.0,
-      "savings": 43.95
+      "tokens": 310.5,
+      "savings": 43.67
     },
     {
       "id": "full",
@@ -7105,9 +7105,9 @@
           ],
           "metrics": [],
           "memory": false,
-          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(AVG(o.paid_amount), 2) AS \"客单价\" FROM orders o JOIN users u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(AVG(o.paid_amount), 2) AS \"有效客单价\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
           "passed": false,
-          "detail": "缺少目标指标或分组列",
+          "detail": "数值、维度或排序与参考不一致（第 1 行）",
           "part": 0,
           "columns": [
             "月份",
@@ -7115,50 +7115,35 @@
           ],
           "actual_columns": [
             "月份",
-            "客单价"
+            "有效客单价"
           ],
           "expected": [
             [
               "2025-10",
               499.38
-            ],
-            [
-              "2025-11",
-              495.01
-            ],
-            [
-              "2025-12",
-              462.96
             ]
           ],
           "actual": [
             [
               "2025-10",
               504.9
-            ],
-            [
-              "2025-11",
-              498.42
-            ],
-            [
-              "2025-12",
-              474.52
             ]
           ],
           "expected_count": 3,
           "actual_count": 3,
+          "mismatch_index": 0,
           "preview": [
             {
               "月份": "2025-10",
-              "客单价": 504.9
+              "有效客单价": 504.9
             },
             {
               "月份": "2025-11",
-              "客单价": 498.42
+              "有效客单价": 498.42
             },
             {
               "月份": "2025-12",
-              "客单价": 474.52
+              "有效客单价": 474.52
             }
           ],
           "consistent": false,
@@ -7166,30 +7151,31 @@
           "secondary_preview": [
             {
               "月份": "2025-10",
-              "客单价": 469.19
+              "有效客单价": 469.19
             },
             {
               "月份": "2025-11",
-              "客单价": 491.1
+              "有效客单价": 491.1
             },
             {
               "月份": "2025-12",
-              "客单价": 471.3
+              "有效客单价": 471.3
             }
           ]
         },
         "schema": {
           "status": "completed",
-          "tokens": 193,
+          "tokens": 246,
           "tables": [
             "users",
-            "orders"
+            "orders",
+            "refunds"
           ],
           "metrics": [],
           "memory": false,
-          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(AVG(o.paid_amount), 2) AS \"客单价\" FROM orders o JOIN users u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(AVG(o.paid_amount), 2) AS \"有效客单价\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
           "passed": false,
-          "detail": "缺少目标指标或分组列",
+          "detail": "数值、维度或排序与参考不一致（第 1 行）",
           "part": 0,
           "columns": [
             "月份",
@@ -7197,50 +7183,35 @@
           ],
           "actual_columns": [
             "月份",
-            "客单价"
+            "有效客单价"
           ],
           "expected": [
             [
               "2025-10",
               499.38
-            ],
-            [
-              "2025-11",
-              495.01
-            ],
-            [
-              "2025-12",
-              462.96
             ]
           ],
           "actual": [
             [
               "2025-10",
               504.9
-            ],
-            [
-              "2025-11",
-              498.42
-            ],
-            [
-              "2025-12",
-              474.52
             ]
           ],
           "expected_count": 3,
           "actual_count": 3,
+          "mismatch_index": 0,
           "preview": [
             {
               "月份": "2025-10",
-              "客单价": 504.9
+              "有效客单价": 504.9
             },
             {
               "月份": "2025-11",
-              "客单价": 498.42
+              "有效客单价": 498.42
             },
             {
               "月份": "2025-12",
-              "客单价": 474.52
+              "有效客单价": 474.52
             }
           ],
           "consistent": false,
@@ -7248,15 +7219,15 @@
           "secondary_preview": [
             {
               "月份": "2025-10",
-              "客单价": 469.19
+              "有效客单价": 469.19
             },
             {
               "月份": "2025-11",
-              "客单价": 491.1
+              "有效客单价": 491.1
             },
             {
               "月份": "2025-12",
-              "客单价": 471.3
+              "有效客单价": 471.3
             }
           ]
         },
@@ -7977,9 +7948,9 @@
           ],
           "metrics": [],
           "memory": false,
-          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(COALESCE(r.amount, 0)), 2) AS \"退款金额\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
-          "passed": false,
-          "detail": "缺少目标指标或分组列",
+          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(100.0 * SUM(COALESCE(r.amount,0)) / NULLIF(SUM(o.paid_amount), 0), 2) AS \"金额退款率\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+          "passed": true,
+          "detail": "结果集一致",
           "part": 0,
           "columns": [
             "月份",
@@ -7987,7 +7958,7 @@
           ],
           "actual_columns": [
             "月份",
-            "退款金额"
+            "金额退款率"
           ],
           "expected": [
             [
@@ -8006,15 +7977,15 @@
           "actual": [
             [
               "2025-10",
-              61357.39
+              34.92
             ],
             [
               "2025-11",
-              81260.79
+              38.36
             ],
             [
               "2025-12",
-              62548.39
+              31.31
             ]
           ],
           "expected_count": 3,
@@ -8022,31 +7993,31 @@
           "preview": [
             {
               "月份": "2025-10",
-              "退款金额": 61357.39
+              "金额退款率": 34.92
             },
             {
               "月份": "2025-11",
-              "退款金额": 81260.79
+              "金额退款率": 38.36
             },
             {
               "月份": "2025-12",
-              "退款金额": 62548.39
+              "金额退款率": 31.31
             }
           ],
-          "consistent": false,
-          "secondary": false,
+          "consistent": true,
+          "secondary": true,
           "secondary_preview": [
             {
               "月份": "2025-10",
-              "退款金额": 77658.21
+              "金额退款率": 42.44
             },
             {
               "月份": "2025-11",
-              "退款金额": 83455.63
+              "金额退款率": 39.07
             },
             {
               "月份": "2025-12",
-              "退款金额": 56259.24
+              "金额退款率": 30.14
             }
           ]
         },
@@ -8060,9 +8031,9 @@
           ],
           "metrics": [],
           "memory": false,
-          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(SUM(COALESCE(r.amount, 0)), 2) AS \"退款金额\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
-          "passed": false,
-          "detail": "缺少目标指标或分组列",
+          "sql": "SELECT SUBSTR(o.order_date, 1, 7) AS \"月份\", ROUND(100.0 * SUM(COALESCE(r.amount,0)) / NULLIF(SUM(o.paid_amount), 0), 2) AS \"金额退款率\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY SUBSTR(o.order_date, 1, 7) ORDER BY 1",
+          "passed": true,
+          "detail": "结果集一致",
           "part": 0,
           "columns": [
             "月份",
@@ -8070,7 +8041,7 @@
           ],
           "actual_columns": [
             "月份",
-            "退款金额"
+            "金额退款率"
           ],
           "expected": [
             [
@@ -8089,15 +8060,15 @@
           "actual": [
             [
               "2025-10",
-              61357.39
+              34.92
             ],
             [
               "2025-11",
-              81260.79
+              38.36
             ],
             [
               "2025-12",
-              62548.39
+              31.31
             ]
           ],
           "expected_count": 3,
@@ -8105,31 +8076,31 @@
           "preview": [
             {
               "月份": "2025-10",
-              "退款金额": 61357.39
+              "金额退款率": 34.92
             },
             {
               "月份": "2025-11",
-              "退款金额": 81260.79
+              "金额退款率": 38.36
             },
             {
               "月份": "2025-12",
-              "退款金额": 62548.39
+              "金额退款率": 31.31
             }
           ],
-          "consistent": false,
-          "secondary": false,
+          "consistent": true,
+          "secondary": true,
           "secondary_preview": [
             {
               "月份": "2025-10",
-              "退款金额": 77658.21
+              "金额退款率": 42.44
             },
             {
               "月份": "2025-11",
-              "退款金额": 83455.63
+              "金额退款率": 39.07
             },
             {
               "月份": "2025-12",
-              "退款金额": 56259.24
+              "金额退款率": 30.14
             }
           ]
         },
@@ -10033,7 +10004,7 @@
       "rationale": "对照上年同期，以有退款的支付订单数除以支付订单数，按百分点比较。退款原因的金额占比另算，不能把金额占比当成退款率。",
       "outcomes": {
         "direct": {
-          "status": "clarify",
+          "status": "completed",
           "tokens": 561,
           "tables": [
             "users",
@@ -10047,9 +10018,9 @@
           ],
           "metrics": [],
           "memory": false,
-          "sql": "",
+          "sql": "SELECT u.channel AS \"渠道\", ROUND(100.0 * COUNT(r.refund_id) / NULLIF(COUNT(*), 0), 2) AS \"退款率\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY u.channel ORDER BY 2 DESC, 1",
           "passed": false,
-          "detail": "该指标与所选维度粒度不同，请改用区域、渠道或月份。",
+          "detail": "缺少目标指标或分组列",
           "part": 0,
           "columns": [
             "实付GMV",
@@ -10061,13 +10032,8 @@
             "平均配送天数"
           ],
           "actual_columns": [
-            "实付GMV",
-            "退款金额",
-            "净GMV",
-            "支付订单数",
-            "退款率",
-            "履约延迟率",
-            "平均配送天数"
+            "渠道",
+            "退款率"
           ],
           "expected": [
             [
@@ -10089,12 +10055,29 @@
               6.19
             ]
           ],
-          "actual": [],
+          "actual": [
+            [
+              "社交",
+              36.15
+            ],
+            [
+              "自然",
+              35.53
+            ],
+            [
+              "广告",
+              35.33
+            ],
+            [
+              "推荐",
+              33.85
+            ]
+          ],
           "expected_count": 2,
-          "actual_count": 0
+          "actual_count": 4
         },
         "schema": {
-          "status": "clarify",
+          "status": "completed",
           "tokens": 372,
           "tables": [
             "users",
@@ -10105,9 +10088,9 @@
           ],
           "metrics": [],
           "memory": false,
-          "sql": "",
+          "sql": "SELECT u.channel AS \"渠道\", ROUND(100.0 * COUNT(r.refund_id) / NULLIF(COUNT(*), 0), 2) AS \"退款率\" FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY u.channel ORDER BY 2 DESC, 1",
           "passed": false,
-          "detail": "该指标与所选维度粒度不同，请改用区域、渠道或月份。",
+          "detail": "缺少目标指标或分组列",
           "part": 0,
           "columns": [
             "实付GMV",
@@ -10119,13 +10102,8 @@
             "平均配送天数"
           ],
           "actual_columns": [
-            "实付GMV",
-            "退款金额",
-            "净GMV",
-            "支付订单数",
-            "退款率",
-            "履约延迟率",
-            "平均配送天数"
+            "渠道",
+            "退款率"
           ],
           "expected": [
             [
@@ -10147,9 +10125,26 @@
               6.19
             ]
           ],
-          "actual": [],
+          "actual": [
+            [
+              "社交",
+              36.15
+            ],
+            [
+              "自然",
+              35.53
+            ],
+            [
+              "广告",
+              35.33
+            ],
+            [
+              "推荐",
+              33.85
+            ]
+          ],
           "expected_count": 2,
-          "actual_count": 0
+          "actual_count": 4
         },
         "full": {
           "status": "completed",
@@ -10566,7 +10561,7 @@
           "memory": false,
           "sql": "",
           "passed": false,
-          "detail": "该指标与所选维度粒度不同，请改用区域、渠道或月份。",
+          "detail": "缺少延迟天数的业务阈值。",
           "part": 0,
           "columns": [
             "实付GMV",
@@ -10624,7 +10619,7 @@
           "memory": false,
           "sql": "",
           "passed": false,
-          "detail": "该指标与所选维度粒度不同，请改用区域、渠道或月份。",
+          "detail": "缺少延迟天数的业务阈值。",
           "part": 0,
           "columns": [
             "实付GMV",

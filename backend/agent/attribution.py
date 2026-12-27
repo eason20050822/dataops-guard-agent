@@ -76,7 +76,18 @@ def _periods(intent: Intent) -> tuple[_Period, _Period]:
 def _scope(intent: Intent) -> str:
     if intent.metric not in EXPLAINABLE or intent.comparison not in ("", "同比", "环比"):
         raise Clarify("请选择支持归因的订单指标及同比或环比方式。")
-    if intent.category or intent.sku:
+    if any(
+        (
+            intent.category,
+            intent.sku,
+            intent.batch,
+            intent.reason,
+            intent.ticket_type,
+            intent.ticket_date,
+            intent.settlement,
+            intent.refund_kind,
+        )
+    ):
         raise Clarify("归因支持按区域或渠道筛选，商品与批次请查看下钻结果。")
     clauses = ["o.status = 'paid'", "u.is_test = 0"]
     for column, value, allowed in (
@@ -133,7 +144,7 @@ def _summary(previous: _Period, current: _Period, cohort: str) -> str:
 def _contribution(
     intent: Intent, previous: _Period, current: _Period, cohort: str
 ) -> tuple[str, str]:
-    if not intent.region:
+    if not intent.region and (intent.dimension != "渠道" or intent.channel):
         title, segment = "区域", "region"
     elif not intent.channel:
         title, segment = "渠道", "channel"

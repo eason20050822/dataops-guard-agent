@@ -289,6 +289,22 @@ print([(m.id, m.score) for m in bound.evidence])
 2. [`retrieve`](../backend/semantic_layer/catalog.py) 接收两路排序。RRF 将每一路正分命中的 `1 ÷ (60 + 名次)` 相加。完整别名会加分，「净 GMV」优先于其中的「GMV」。[`facet_scores`](../backend/semantic_layer/facets.py) 还会识别对象与单位。「工单」是对象，「平均解决耗时」表示要算时间，系统给解决时长加分，降低工单数的优先级。在问数页的口径卡片里可以核算 `score = rrf + phrase_bonus + facet_bonus`。分数只用于排序。易错说明里常出现另一个指标的名称，因此它只在召回后展示。
 3. [`ground` 和 `_rules`](../backend/agent/grounding.py) 最多取 12 个候选。[`parse_intent`](../backend/agent/intent.py) 把问题整理成指标、时间、地区、维度和比较方式。这道题最终绑定 `net_gmv`、`attribution`、`batch_attribution`、`refund_rate`。某条必需规则即使没进候选，也会按目录标识补齐并保留零分。本例中 `batch_attribution` 与 `refund_rate` 就来自显式补齐。
 
+### 为什么会要求澄清
+
+先看 [业务限定词](../backend/agent/qualifiers.py) 与 [商品批次和售后条件](../backend/agent/filters.py) 如何把问题拆成可核对的条件。再读 [SQL 编译器](../backend/agent/planner.py) 的 `_validate`、`_filters` 和 `_aggregate`。即使调用者手工构造了一个 `Intent`，编译器也会重新检查 SKU、批次、原因和工单类型。可以用 [筛选回归测试](../tests/test_scoped_answers.py) 核对以下结果。
+
+| 本机问法 | 答案 | 需要看哪一列 |
+|---|---|---|
+| 2025 Q4 华东 AX17 销量 | 531 件 | 商品目录把 AX17 和「降噪蓝牙耳机」解析为 AX-17，再按明细数量求和 |
+| 2025 Q4 华东含 AX-17 的支付订单数 | 523 单 | `EXISTS` 只检查商品明细是否存在，每个订单计一次 |
+| 华东 AX17 N25Q4 批次的订单退款率 | 8.77% | 先识别批次，再解析日期。只选同时匹配 SKU 和批次的明细 |
+| 2025 Q4 华东因质量问题退款金额 | 6,980.97 元 | 按下单日取订单，再限定 `refunds.reason` |
+| 2025 年 10 月华东按工单创建日看工单数 | 126 单 | 用 `support_tickets.created_at`，改用下单日得到 135 单 |
+
+当前引擎只执行可以完整保留的条件。比如「除广告渠道外」「未退款的订单数」和「高价值客户的退款率」会提示澄清。若把排除关系丢掉或者把客户数量当比率，就算 SQL 语法完全正确也会答错。
+
+[观察期检查](../backend/analysis/summary.py) 对接近截止日的订单标明仍可能补录退款。履约天数来自仿真器生成的最终配送时长，不能用来断言截至 12 月 31 日已经签收。次月留存最多只观察到 2025 年 11 月注册的人群，跨入 12 月的不完整季度不会计算季度涨跌。
+
 ### 找到能连起来的表
 
 Schema Linking 指把问题中的概念落到真实表、字段和连接路径上。华东来自 `users.region`，实付来自 `orders.paid_amount`，净额还需要 `refunds.amount`。批次下钻额外需要 `order_items.batch_no` 和 `products.sku`。这五张表就能完成本例。

@@ -26,13 +26,70 @@ _CN = r"[零〇一二两三四五六七八九十百千]{1,12}"
 _NUMBER = re.compile(
     rf"({_CN})(?=(?:个)?(?:自然)?(?:年|月|日|号|天|周|星期|季)|[-~至到](?:{_CN}|\d+)(?:月|日|号|季))"
 )
-_ROLL = re.compile(r"(?:最近|近|过去|往前推?|回溯)的?(\d+)个?(?:自然)?(日|天|周|星期|月|季度?|年)")
+_ROLL_PREFIX = r"(?:最近|近|过去|[往向]前(?:数|倒?推|回溯)?|回溯|回看|倒推|滚动)"
+_ROLL = re.compile(rf"{_ROLL_PREFIX}的?(\d+)个?(?:自然)?(日|天|周|星期|月|季度?|年)")
 _RANGE = re.compile(
-    r"(?<=[年月日号季周天期初底末份\d])[-~至到]"
+    r"(?<=[年月日号季度周天期初底末份\d])[-~至到]"
     r"(?=\d|q\d|[上下]半年|[今昨前][天日]|[上本这]个?(?:月|季|周|星期))"
 )
 _CONFLICT = "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
 _OUTSIDE = f"查询需要完整的时间范围，当前数仓覆盖 {START} 至 {END}。"
+_EVENT_DATES = {
+    "双十一": "11月11日",
+    "双11": "11月11日",
+    "双十二": "12月12日",
+    "双12": "12月12日",
+    "618": "6月18日",
+    "6.18": "6月18日",
+    "国庆": "10月1日",
+    "国庆节": "10月1日",
+    "元旦": "1月1日",
+    "元旦节": "1月1日",
+}
+_PROMO_DAY = r"6\.?18(?![\d年月日号天周季元块%件笔单名人次位户台张个条])"
+_EVENT = re.compile(
+    rf"(双(?:十一|十二|11|12)|(?:元旦|国庆)节?|(?<![\da-z./-]){_PROMO_DAY})(当天|当日|那天)?"
+)
+_EVENT_ERROR = "节日活动的起止日期可能不同，请写明日期范围，或指定固定节日当天。"
+_DATE_TOKEN = r"(?:\d{4}年?|q\d|[上下]半年|(?:第?\d{1,4}|上个?|本|这|昨|今|前)(?:月(?:份)?|[日号天周]|星期|季度?))"
+_JOIN = r"(?:和|与|及|以及|或|、|相比|对比|比较|同比|环比|vs)"
+_BOUNDARY_DAY = r"(?:[当今昨][日天]|截止日|起始日|第1[天日]|最后1[天日]|首日|尾日|首尾)"
+
+
+def _event_date(match: re.Match[str]) -> str:
+    # Campaign calendars are not in this warehouse. A date is safe to infer
+    # only if the request singles out the actual day of a fixed-date event.
+    if not match[2]:
+        raise WindowError(_EVENT_ERROR)
+    return _EVENT_DATES[match[1]]
+
+
+def _validate_qualifiers(q: str) -> None:
+    """Reject partial conditions that would otherwise disappear in a successful parse."""
+    if re.search(r"春节|除夕|农历|元宵|中秋|端午|清明|黄金周|节假日|假期|黑五", q):
+        raise WindowError("当前快照没有活动日历，请用公历日期明确要查的起止日。")
+    if re.search(r"\d{1,2}[:：]\d{2}|上午|下午|凌晨|傍晚|晚上|每小时|按小时", q):
+        raise WindowError("经营数据的时间粒度是自然日，无法按小时或一天内的时段筛选。")
+    if re.search(
+        rf"(?:不含|不包[含括]|排除|剔除|去掉|不算){_BOUNDARY_DAY}"
+        rf"|{_BOUNDARY_DAY}(?:不含|不计|不算|除外)"
+        r"|工作日|周末|第(?!1[天日])\d+(?:周|星期|天|日)|[上下]半个?月|半个(?:月|季度)",
+        q,
+    ) or re.search(r"年中(?!国)", _ROLL.sub(" ", q)):
+        raise WindowError("当前仅支持连续且包含首尾两天的自然日区间，请指定明确起止日。")
+    if re.search(
+        rf"{_DATE_TOKEN}(?:初|底|末)?(?:起|开始|前(?!\d|{_CN})|后(?!续|台|勤)"
+        r"|[-~至到](?:$|[，,。！？?]))",
+        q,
+    ):
+        raise WindowError("请补充完整的起止日期，或使用「截至某日」表示年初至截止日。")
+    for window in _ROLL.finditer(q):
+        # A quarter can supply a cutoff, but comparing two distinct windows
+        # requires two queries. Never discard an explicit selection silently.
+        if re.search(rf"{_DATE_TOKEN}{_JOIN}$", q[: window.start()]) or re.match(
+            rf"{_JOIN}{_DATE_TOKEN}|中?的?(?:最后|第)\d+[日天]", q[window.end() :]
+        ):
+            raise WindowError(_CONFLICT)
 
 
 def _chinese_number(match: re.Match[str]) -> str:
@@ -54,20 +111,30 @@ def _canonical(q: str) -> str:
     """Expand date notation and shorthand, preserving the original metric text."""
     q = re.sub(r"\s+", "", q.lower()).replace("—", "-").replace("–", "-").replace("～", "~")
     q = re.sub(r"(?:去年|上年)同期", "", q)
-    q = q.replace("去年", f"{END.year - 1}年").replace("今年", f"{END.year}年")
-    q = re.sub(r"至今(?!天|日|年)|以来|到现在", "至今天", q)
-    q = re.sub(r"起(?=[至到])", "", q)
+    q = re.sub(r"去年|上年", f"{END.year - 1}年", q).replace("今年", f"{END.year}年")
+    q = re.sub(r"至今(?!天|日|年)|以来|[至到](?:现在|目前)(?:为止)?", "至今天", q)
+    q = re.sub(r"(?:起|开始)[，,]?(?:截止到?|截至|直到|至|到)", "至", q)
+    q = q.replace("年度至今", "年至今").replace("首季", "第一季")
     q = re.sub(r"([上下])[一1](?=个?(?:月|周|星期|季))", r"\1", q)
-    q = re.sub(r"(?:最近|近|过去)半年", "近6个月", q).replace("前半年", "上半年")
+    q = re.sub(rf"{_ROLL_PREFIX}的?半年", "近6个月", q)
+    q = q.replace("前半年", "上半年").replace("后半年", "下半年")
+    q = re.sub(rf"(?<!\d)(\d{{4}})(?=双|国庆|元旦|{_PROMO_DAY})", r"\1年", q)
+    q = _EVENT.sub(_event_date, q)
     q = re.sub(rf"(?<!\d)(\d{{4}})(?=前|{_CN}(?:月|季))", r"\1年", q)
     q = re.sub(rf"(?<=月)({_CN})(?=$|[的至到~-]|订单|销售)", r"\1日", q)
     q = _NUMBER.sub(_chinese_number, q)
+    if re.search(r"年内至今[天日]", q):
+        years = re.findall(r"(?<!\d)(\d{2}|\d{4})年年?内至今[天日]", q)
+        if any(year not in (str(END.year), str(END.year)[-2:]) for year in years):
+            raise WindowError(_CONFLICT)
+        q = re.sub(r"年内(?=至今[天日])", "年初", q)
+    q = re.sub(r"(?<![\d上个])(?:本|这)?(月|季度?|周)内(?=至今[天日])", r"本\1", q)
     q = re.sub(r"(?<![\dq])2年", "近2年", q) if not _ROLL.search(q) else q
     # Parse ISO dates before abbreviations: 2025年1-3月 denotes three months.
     q = re.sub(r"(?<!\d)(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)", r"\1年\2月\3日", q)
     q = re.sub(r"(?<!\d)(\d{4})[./-](\d{1,2})(?!\d)", r"\1年\2月", q)
     # Make both endpoints self-describing before splitting them.
-    q = re.sub(r"(?<=年)前(\d+)个?(月|季)", r"1\2至\1\2", q)
+    q = re.sub(r"(?<=年)的?(?:前|头)(\d+)个?(月|季)", r"1\2至\1\2", q)
     q = re.sub(r"(?<!\d)(\d{1,2})[-~至到](\d{1,2})(月|日|号|季)", r"\1\3至\2\3", q)
     q = re.sub(r"(?<=月)(\d{1,2})(?![\d日号天周季年月个元])", r"\1日", q)
     q = re.sub(r"(?<=日)([至到~-])(\d{1,2})[/-](\d{1,2})(?!\d)", r"\1\2月\3日", q)
@@ -218,12 +285,15 @@ def parse_window(q: str, metric: str) -> tuple[str, str, str]:
     if metric == "retention":
         q = q.replace("下月", "次月")
     rolling = _ROLL.findall(q)
+    if len(rolling) > 1:
+        raise WindowError(_CONFLICT)
+    _validate_qualifiers(q)
     q = _ROLL.sub("", q)
     q = re.sub(r"(?<!\d)(\d{2})年", r"20\1年", q)
     q = re.sub(r"第1[天日]", "初", q)
     q = re.sub(r"最后1[天日]", "末", q)
-    if len(rolling) > 1 or re.search(
-        r"前年|[明后][年天日]|下个?(?:月|季|周|星期)|最近|过去|近[几半\d]"
+    if re.search(
+        r"前年|[明后][年天日]|下个?(?:月|季|周|星期)|最近|过去|近[几半\d]|[往向]前|倒推|回溯|滚动"
         r"|[上中下]旬|(?:之|以)[前后]|(?:前|最后)\d+个?(?:月|天|日|季)",
         q,
     ):
