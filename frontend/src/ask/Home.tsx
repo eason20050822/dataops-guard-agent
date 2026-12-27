@@ -19,11 +19,10 @@ import {
   X,
 } from 'lucide-react'
 import { approve, findExample, liveStream, normalizeQuestion, replay, source } from '../client'
-import type { Demo, Example, Experience, Run, Stage } from '../domain'
+import type { Demo, Example, Experience, FeedbackFn, Run, Stage } from '../domain'
 import { readError } from '../format'
 import Modal from '../Modal'
 import Results from './Results'
-import type { FeedbackFn } from './Results'
 import './ask.css'
 
 interface Props {
@@ -303,7 +302,7 @@ export default function Home({
           <div className="setting-row">
             <div>
               <h3>召回长期记忆</h3>
-              <p>只允许经审核且范围一致的问法复用 SQL。</p>
+              <p>同范围问题可以复用已审核 SQL。团队叫法会按本次时间、地区和分组重新生成 SQL。</p>
             </div>
             <button
               className="switch"
@@ -394,6 +393,9 @@ export default function Home({
           key={startKey}
           run={run}
           memories={memories}
+          metrics={data.metrics}
+          memoryEnabled={memory}
+          onRerun={() => submit(run.question)}
           onFeedback={onFeedback}
           notify={notify}
           confirming={confirming}

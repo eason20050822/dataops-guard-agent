@@ -4,6 +4,7 @@ import type {
   Demo,
   Example,
   Experience,
+  Feedback,
   Health,
   Metric,
   Report,
@@ -85,8 +86,8 @@ export const testAttack = async (attack: Attack) =>
 export const fetchMemories = () => request<Experience[]>('/memories')
 export const deleteMemory = (id: string) =>
   request('/memories/' + encodeURIComponent(id), { method: 'DELETE' })
-export const saveFeedback = (run: Run, kind: Experience['kind'], note: string, sql?: string) =>
-  post<Experience>('/feedback', { run_id: run.id, kind, note, sql })
+export const saveFeedback = (run: Run, feedback: Feedback) =>
+  post<Experience>('/feedback', { run_id: run.id, ...feedback })
 
 export function normalizeQuestion(q: string) {
   return q

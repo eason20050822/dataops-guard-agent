@@ -1,8 +1,14 @@
 # DataOps-GuardAgent
 
+[![持续集成与发布](https://github.com/eason20050822/dataops-guard-agent/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/eason20050822/dataops-guard-agent/actions/workflows/deploy-pages.yml)
+
+用中文查订单、客户、营销、流量与售后数据。FastAPI 逐步返回口径、只读 SQL 及下钻证据，React 控制台展示指标和图表。内置 SQLite 合成数仓，无密钥可运行，也可对接兼容 Chat Completions 的模型服务。
+
 [在线问数](https://eason20050822.github.io/dataops-guard-agent/#/ask) · [安全演练](https://eason20050822.github.io/dataops-guard-agent/#/security) · [口径与记忆](https://eason20050822.github.io/dataops-guard-agent/#/knowledge) · [评测看板](https://eason20050822.github.io/dataops-guard-agent/#/eval)
 
-从一个真实可复算的模拟经营问题开始。华东 2025 年第四季度的实付额增长了 **22.44%**，为什么净 GMV 反而下降了 **16.58%**？
+[零基础代码导读](docs/ARCHITECTURE_AND_WALKTHROUGH.md) · [评测与错题复盘](docs/EVAL_AND_REDTEAM_REPORT.md) · [3 套简历 STAR 与 25 道追问](docs/INTERVIEW_PLAYBOOK.md)
+
+华东 2025 年第四季度的实付额增长了 **22.44%**，为什么净 GMV 反而下降了 **16.58%**？
 
 [![工作台实拍。实付增长被退款增量抵消，图表可切换到批次、渠道与退款原因](docs/assets/dashboard.png)](https://eason20050822.github.io/dataops-guard-agent/#/ask)
 
@@ -12,7 +18,20 @@
 | 已结算退款 | 21,565.07 | 205,166.57 | +183,601.50 |
 | 净 GMV | 458,087.80 | 382,137.53 | −75,950.27 |
 
-把右侧「批次」切到明细，能看到 AX-17 的 E25Q4 批次占当季退款额的 **89.18%**。再点下方「SQL 审计」核算金额如何按订单拆分。原因和批次是两种分组，不能把两个占比相加。观察到的相关性只为排查提供线索。
+点击「分析洞察」里的批次行，切换至表格视图，能看到 AX-17 的 E25Q4 批次占当季退款额的 **89.18%**。再点下方「SQL 审计」核算金额如何按订单拆分。原因和批次是两种分组，不能把两个占比相加。观察到的相关性只为排查提供线索。
+
+## 可复验的结果
+
+| 项目 | 离线实测 | 范围 |
+|---|---|---|
+| 同一套 40 题的业务 EX | [v1](https://github.com/eason20050822/dataops-guard-agent/tree/eval-v1) 29/30 → v2 30/30 | 修正 M08 的滚动窗口，安全题另计 |
+| 50 题扩展卷的业务 EX | 冷启动 30/35 → 纠偏后 35/35 | 人工确认 5 个新术语，再换时段、地区或维度回访 |
+| 双快照口径 | 17/17 | 12 道口径题与 5 道回访题，种子 42、73 |
+| 多步归因 | 6/6 | 每题 5 条 SQL，渠道、原因、批次金额对账到分 |
+| 安全拦截 | 15/15 | 拦截层、审计编号、拒绝决策、无数据输出同时成立 |
+| 受控故障恢复 | 5/5 | 五种故障注入同一条查询，独立计分 |
+
+这些分数来自固定仿真任务。两组单步对照均为 15/35，完整系统还加入了下钻、指标规则和反馈，不能把全部差距归给检索。该实验没有测量外部模型的通用准确率。
 
 ## 三分钟体验
 
@@ -26,7 +45,15 @@
 
 需要 Python 3.10+、Node.js 22.12+ 和 npm。首次安装依赖需联网。合成数仓、检索、问数和评测都可离线运行。
 
-Windows PowerShell 在仓库根目录分别运行以下命令。
+**Windows 一键启动**。在仓库根目录打开 PowerShell，运行下方命令。首次安装依赖，后续复用未变动的环境。启动后自动打开本机工作台，按 `Ctrl+C` 退出。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1
+```
+
+[启动脚本](start_local.ps1) 支持 `-SmokeTest` 在独立状态目录做启动自检，`-NoBrowser` 关闭自动打开浏览器，`-ApiPort 8067 -WebPort 5167` 切换端口。依赖已经完整安装时可用 `-SkipInstall`。
+
+**手动启动**。也可在根目录分别运行以下命令。
 
 ```powershell
 python -m venv .venv
@@ -45,6 +72,13 @@ npm --prefix frontend run dev
 
 Linux 和 macOS 可将上面 Python 路径替换为 `.venv/bin/python`，也可以先运行 `source .venv/bin/activate`。
 
+## 亲手验证一条记忆
+
+1. 打开本机工作台，保留「召回长期记忆」，问「2025 Q2 华南严选流水是多少？」。在空记忆库中系统会提示补充口径。
+2. 选择「纠偏」中的「绑定团队叫法」，输入「严选流水」，选择标准指标「有效 GMV」并保存。系统在本地校验后才会入库。
+3. 问「请分渠道看2025 Q4华东的严选流水」。新 SQL 应按华东和第四季度筛选，四个渠道合计 **392,775.57 元**。检查召回记忆和本轮 SQL，可以核对筛选条件已改变。
+4. 关闭记忆后重问，或在「口径与记忆」删除绑定，再次提问会回到澄清。普通 SQL 纠偏只在严格等价的问法下复用。
+
 ## 复现实验
 
 在仓库根目录激活虚拟环境后执行。
@@ -53,6 +87,8 @@ Linux 和 macOS 可将上面 Python 路径替换为 `.venv/bin/python`，也可�
 python -m pytest -q
 python -m backend.eval.run_dataops_eval
 python -m scripts.export_demo
+python -m backend.eval.run_dataops_eval --check
+python -m scripts.export_demo --check
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
 cd frontend
@@ -60,7 +96,7 @@ npx playwright install --only-shell chromium
 npm run test:e2e
 ```
 
-[基准题与独立参考 SQL](backend/eval/benchmark_40.json) · [逐题结果](backend/eval/results.json) · [评测报告](docs/EVAL_AND_REDTEAM_REPORT.md)
+[原始 40 题](backend/eval/benchmark_40.json) · [扩展 50 题与独立参考 SQL](backend/eval/benchmark_50.json) · [人工校准样例](backend/eval/feedback_cases.json) · [逐题结果](backend/eval/results.json) · [评测报告](docs/EVAL_AND_REDTEAM_REPORT.md)
 
 三个离线组共用受限 SQLite 读取器。程序比较实际结果集，归因题还要对账分组贡献、原因、批次和逐月数据。SQL 修复使用受控故障注入单独测试。上下文长度是可复现的本地估算。这里测量的是确定性业务引擎表现，无法据此推断外部模型的通用效果。
 

@@ -227,7 +227,9 @@ test('evaluation: export the exact published artifact and inspect available pair
     await expect(page.getByRole('heading', { name: '同题复测' })).toBeVisible()
     for (const snapshot of report.history) {
       await expect(
-        page.getByText(snapshot.version + ' · ' + snapshot.total + ' 题', { exact: true }),
+        page
+          .getByRole('group', { name: '对比图例' })
+          .getByText(snapshot.version + ' · ' + snapshot.total + ' 题', { exact: true }),
       ).toBeVisible()
     }
     await comparison.getByRole('button', { name: '三组架构' }).click()

@@ -10,12 +10,13 @@ import {
   ThumbsUp,
   Trash2,
 } from 'lucide-react'
-import type { Experience, Source } from '../domain'
+import type { Experience, Metric, Source } from '../domain'
 import { filterMemories } from './filter'
 import { SearchBox } from './SearchBox'
 
 interface Props {
   memories: Experience[]
+  metrics: Metric[]
   source: Source
   onAsk: (question: string) => void
   onForget: (id: string) => Promise<void>
@@ -79,6 +80,7 @@ function ForgetDialog({
     >
       <h2 id={titleId}>删除这条记忆？</h2>
       <p className="kn-dialog-question">{target.question}</p>
+      {target.term && <p>删除后，系统将停止识别「{target.term}」这条绑定。</p>}
       <p>将从{source === 'demo' ? '当前浏览器' : '本机记忆库'}移除这条记录。删除后无法撤销。</p>
       {error && (
         <p className="kn-error" role="alert">
@@ -97,13 +99,21 @@ function ForgetDialog({
   )
 }
 
-export function MemoryBrowser({ memories, source, onAsk, onForget }: Props) {
+export function MemoryBrowser({ memories, metrics, source, onAsk, onForget }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('')
   const [target, setTarget] = useState<Experience | null>(null)
   const [limit, setLimit] = useState(pageSize)
-  const filtered = filterMemories(memories, query, kind)
   const demo = source === 'demo'
+  const termsEnabled = !demo && metrics.some((m) => m.bindable)
+  const filtered =
+    kind === 'term'
+      ? filterMemories(
+          memories.filter((m) => Boolean(m.term)),
+          query,
+          '',
+        )
+      : filterMemories(memories, query, kind)
   const StoreIcon = demo ? HardDrive : Database
 
   function filter(input: string, type: string) {
@@ -121,7 +131,9 @@ export function MemoryBrowser({ memories, source, onAsk, onForget }: Props) {
           <p>
             {demo
               ? '反馈仅保存在当前浏览器。回放使用已生成的结果，不会改写本机记忆或执行 SQL。'
-              : '只沉淀已点赞或纠偏的查询。相似问法可召回案例，复用 SQL 仍需核对问题和权限。'}
+              : termsEnabled
+                ? '已审核 SQL 只用于相同范围的问题。绑定团队叫法后，更换时间、地区或分组会按标准口径重新生成 SQL。'
+                : '只沉淀已点赞或纠偏的查询。相似问法可召回案例，复用 SQL 仍需核对问题和权限。'}
           </p>
         </div>
       </div>
@@ -141,6 +153,7 @@ export function MemoryBrowser({ memories, source, onAsk, onForget }: Props) {
             <option value="">全部反馈</option>
             <option value="like">点赞</option>
             <option value="correction">人工纠偏</option>
+            {termsEnabled && <option value="term">团队叫法</option>}
           </select>
           <span role="status">{filtered.length} 条记忆</span>
         </div>
@@ -174,11 +187,21 @@ export function MemoryBrowser({ memories, source, onAsk, onForget }: Props) {
                 <header>
                   <span className={'kn-badge' + (corrected ? ' kn-corrected' : '')}>
                     <Icon size={13} aria-hidden />
-                    {corrected ? '人工纠偏' : '点赞'}
+                    {item.term ? '团队叫法' : corrected ? '人工纠偏' : '点赞'}
                   </span>
                   <time dateTime={item.created_at}>{localTime(item.created_at)}</time>
                 </header>
                 <h3>{item.question}</h3>
+                {item.term && (
+                  <p className="term-evidence">
+                    <b>
+                      {item.term} →{' '}
+                      {metrics.find((metric) => metric.id === item.metric_id)?.title ??
+                        item.metric_id}
+                    </b>
+                    <span>按新条件重新生成 SQL</span>
+                  </p>
+                )}
                 {item.note && <p>{item.note}</p>}
                 <div className="kn-memory-actions">
                   <button type="button" className="btn" onClick={() => onAsk(item.question)}>
@@ -199,7 +222,7 @@ export function MemoryBrowser({ memories, source, onAsk, onForget }: Props) {
                   <details>
                     <summary>
                       <ChevronDown size={14} aria-hidden />
-                      查看 SQL
+                      {item.term ? '查看绑定时的示例 SQL' : '查看 SQL'}
                     </summary>
                     <pre>
                       <code>{item.sql}</code>

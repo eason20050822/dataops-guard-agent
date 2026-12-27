@@ -126,6 +126,7 @@ export default function Knowledge({
           <MemoryBrowser
             key={source}
             memories={memories}
+            metrics={metrics}
             source={source}
             onAsk={onAsk}
             onForget={onForget}

@@ -19,11 +19,11 @@ import {
   Wrench,
   X,
 } from 'lucide-react'
-import type { Audit, Experience, Match, Repair, Run, Stage } from '../domain'
+import type { Audit, Experience, Match, Metric, Repair, Run, Stage } from '../domain'
 import { copyText } from '../format'
 import './evidence.css'
 
-type Props = { run: Run; selected: number; notify: (message: string) => void }
+type Props = { metrics: Metric[]; run: Run; selected: number; notify: (message: string) => void }
 type Tab = 'trace' | 'metrics' | 'sql' | 'memory'
 
 const stages = ['意图与权限', '口径与表关联', 'SQL 与安全审查', '执行与自愈', '统计分析与可视化']
@@ -318,7 +318,7 @@ function Repairs({ items }: { items: Repair[] }) {
   )
 }
 
-function SqlAudit({ run, selected, notify }: Props) {
+function SqlAudit({ run, selected, notify }: Omit<Props, 'metrics'>) {
   const statements = run.sql
     ? [
         { title: run.drills.length ? '周期对比' : '主查询', sql: run.sql, rows: run.rows },
@@ -364,7 +364,15 @@ function SqlAudit({ run, selected, notify }: Props) {
   )
 }
 
-function Memory({ items, notify }: { items: Experience[]; notify: Props['notify'] }) {
+function Memory({
+  items,
+  metrics,
+  notify,
+}: {
+  items: Experience[]
+  metrics: Metric[]
+  notify: Props['notify']
+}) {
   return (
     <div className="ev-memories">
       {items.map((m) => (
@@ -372,17 +380,25 @@ function Memory({ items, notify }: { items: Experience[]; notify: Props['notify'
           <header>
             <h3>{m.question}</h3>
             <span className={'tag' + (m.used ? ' ev-used' : '')}>
-              {m.used ? '已复用 SQL' : '仅作参考'}
+              {m.used ? (m.term ? '按口径重编译' : '已复用 SQL') : '仅作参考'}
             </span>
           </header>
           <p>
             {m.kind === 'correction' ? '人工纠偏' : '点赞保留'} · 召回分 {m.score.toFixed(4)}
           </p>
+          {m.term && (
+            <p className="term-evidence">
+              <b>
+                {m.term} → {metrics.find((metric) => metric.id === m.metric_id)?.title ?? m.metric_id}
+              </b>
+              {m.used && '。按本次问题的时间、地区和分组生成查询，实际 SQL 见「SQL 审计」。'}
+            </p>
+          )}
           {m.note && <p>{m.note}</p>}
           <details>
             <summary>
               <ChevronDown size={14} />
-              查看记忆 SQL
+              {m.term ? '查看绑定时的示例 SQL' : '查看记忆 SQL'}
             </summary>
             <SqlText sql={m.sql} notify={notify} />
           </details>
@@ -431,7 +447,7 @@ function AuditRecord({ audit }: { audit: Audit }) {
   )
 }
 
-function EvidencePanel({ run, selected, notify }: Props) {
+function EvidencePanel({ run, metrics, selected, notify }: Props) {
   const id = useId()
   const [tab, setTab] = useState<Tab>(run.status === 'pending' ? 'sql' : 'trace')
   const tabs = [
@@ -512,7 +528,7 @@ function EvidencePanel({ run, selected, notify }: Props) {
         {tab === 'trace' && <Trace run={run} selectTab={activate} />}
         {tab === 'metrics' && <Metrics run={run} />}
         {tab === 'sql' && <SqlAudit key={selected} run={run} selected={selected} notify={notify} />}
-        {tab === 'memory' && <Memory items={run.memories} notify={notify} />}
+        {tab === 'memory' && <Memory items={run.memories} metrics={metrics} notify={notify} />}
       </div>
       {run.audit && <AuditRecord audit={run.audit} />}
     </section>

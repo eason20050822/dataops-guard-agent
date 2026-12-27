@@ -25,7 +25,7 @@ function MetricChart({ data }: { data: Series[] }) {
   }))
   return (
     <>
-      <div className="ev-legend">
+      <div className="ev-legend" role="group" aria-label="对比图例">
         {data.map(({ color, name }) => (
           <span key={name}>
             <i style={{ background: color }} />
@@ -214,7 +214,7 @@ function Memory({ memory }: { memory: NonNullable<Report['memory']> }) {
   const { cold, warm, controls, curve } = memory
   return (
     <div className="ev-memory">
-      <p className="ev-caption">同一组改述题，写入纠偏后准确率{delta(cold, warm)}。</p>
+      <p className="ev-caption">换时间和地区回访团队叫法，纠偏后准确率{delta(cold, warm)}。</p>
       <div className="ev-pair">
         <MemoryScore name="冷启动" rate={cold} />
         <ArrowRight size={17} />

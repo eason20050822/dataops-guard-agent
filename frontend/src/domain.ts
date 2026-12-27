@@ -13,6 +13,7 @@ export interface Metric {
   aliases: string[]
   tables: string[]
   category: string
+  bindable?: boolean
 }
 export interface Match extends Metric {
   score: number
@@ -28,7 +29,15 @@ export interface Experience {
   created_at: string
   score: number
   used: boolean
+  term?: string
+  metric_id?: string
 }
+// A terminology correction intentionally has no SQL. The server compiles it from the new scope.
+export type Feedback =
+  | { kind: 'like'; note?: never; sql?: never; term?: never; metric_id?: never }
+  | { kind: 'correction'; note: string; sql?: string; term?: never; metric_id?: never }
+  | { kind: 'correction'; note: string; term: string; metric_id: string; sql?: never }
+export type FeedbackFn = (run: Run, feedback: Feedback) => Promise<void>
 export interface Column {
   name: string
   type: string

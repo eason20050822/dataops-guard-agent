@@ -10,27 +10,20 @@ import {
   CircleCheck,
   Coins,
   ListChecks,
-  PencilLine,
   Percent,
   RotateCcw,
   ShieldCheck,
   Sparkles,
-  ThumbsUp,
   Wallet,
 } from 'lucide-react'
-import type { Experience, Indicator, Run } from '../domain'
-import { displayName, numeric, readError, valueOf } from '../format'
+import type { Experience, FeedbackFn, Indicator, Metric, Run } from '../domain'
+import { displayName, numeric, valueOf } from '../format'
 import { source } from '../client'
 import Modal from '../Modal'
 import Visualization, { Spark } from './Visualization'
 import Evidence from './Evidence'
 
-export type FeedbackFn = (
-  run: Run,
-  kind: Experience['kind'],
-  note: string,
-  sql?: string,
-) => Promise<void>
+import Review from './Review'
 
 function MetricTile({ item, run, index }: { item: Indicator; run: Run; index: number }) {
   const data = run.drills.find((d) => d.title === '逐月拆解')?.rows ?? []
@@ -174,128 +167,12 @@ function Summary({ run, choose }: { run: Run; choose: (index: number) => void })
   )
 }
 
-function Review({
-  run,
-  saved,
-  onFeedback,
-  notify,
-}: {
-  run: Run
-  saved: boolean
-  onFeedback: FeedbackFn
-  notify: (message: string) => void
-}) {
-  const [dialog, setDialog] = useState(false)
-  const [note, setNote] = useState('')
-  const [sql, setSql] = useState(run.sql)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  const canEdit = source === 'live' && !run.drills.length
-  const ready = run.status === 'completed'
-  async function submit(kind: Experience['kind']) {
-    if (pending) return
-    setPending(true)
-    setError('')
-    try {
-      await onFeedback(
-        run,
-        kind,
-        kind === 'correction' ? note.trim() : '',
-        kind === 'correction' && canEdit ? sql : undefined,
-      )
-      setDialog(false)
-    } catch (e) {
-      if (kind === 'like') notify(readError(e))
-      else setError(readError(e))
-    } finally {
-      setPending(false)
-    }
-  }
-  return (
-    <div className="bi-review">
-      {ready && (
-        <button
-          type="button"
-          className={'btn plain' + (saved ? ' saved' : '')}
-          disabled={pending || saved}
-          onClick={() => submit('like')}
-        >
-          {saved ? <CircleCheck size={14} /> : <ThumbsUp size={14} />}
-          {saved ? '已存入记忆' : '赞同并记住'}
-        </button>
-      )}
-      <button
-        type="button"
-        className="btn plain"
-        onClick={() => {
-          setDialog(true)
-          setError('')
-        }}
-      >
-        <PencilLine size={14} />
-        纠偏
-      </button>
-      {dialog && (
-        <Modal wide={canEdit} title="纠正口径与查询" onClose={() => setDialog(false)}>
-          <p>{run.question}</p>
-          {canEdit && (
-            <label className="review-input">
-              修订只读 SQL
-              <textarea
-                className="field mono"
-                value={sql}
-                maxLength={8000}
-                onChange={(e) => setSql(e.target.value)}
-                aria-label="修订只读 SQL"
-                rows={8}
-              />
-            </label>
-          )}
-          <label className="review-input">
-            口径说明
-            <textarea
-              className="field"
-              rows={3}
-              placeholder="补充正确的业务规则或筛选条件"
-              aria-label="口径说明"
-              value={note}
-              maxLength={500}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </label>
-          <p>
-            {source === 'demo'
-              ? '静态回放仅在本浏览器存储说明，不会改变已录制的结果。'
-              : canEdit
-                ? '系统会复核并试运行 SQL，再把通过审查的案例写入本机。仅改说明不会改变查询结果。'
-                : '归因查询与下钻必须保持一致。可修订说明，不能单独更换主查询。'}
-          </p>
-          {error && (
-            <p role="alert" className="negative">
-              {error}
-            </p>
-          )}
-          <div className="dialog-foot">
-            <button className="btn" onClick={() => setDialog(false)}>
-              取消
-            </button>
-            <button
-              className="btn primary"
-              onClick={() => submit('correction')}
-              disabled={pending || (!note.trim() && sql === run.sql) || (canEdit && !sql.trim())}
-            >
-              {pending ? '验证中…' : '保存纠偏'}
-            </button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  )
-}
-
 export default function Results({
   run,
   memories,
+  metrics,
+  memoryEnabled,
+  onRerun,
   onFeedback,
   notify,
   onConfirm,
@@ -303,6 +180,9 @@ export default function Results({
 }: {
   run: Run
   memories: Experience[]
+  metrics: Metric[]
+  memoryEnabled: boolean
+  onRerun: () => void
   onFeedback: FeedbackFn
   notify: (message: string) => void
   onConfirm: () => void
@@ -312,20 +192,60 @@ export default function Results({
   const [selected, setSelected] = useState(
     initial >= 0 && run.metric_id === 'net_gmv' ? initial + 1 : 0,
   )
-  const saved = memories.some((m) => m.question === run.question)
+  const [justBound, setJustBound] = useState(false)
+  const saved = memories.find((m) => m.question === run.question)
+  const evidence = <Evidence metrics={metrics} run={run} notify={notify} selected={selected} />
   const ready = run.status === 'completed'
   const approved = run.status === 'pending'
-  const method = run.memories.some((m) => m.used)
-    ? '记忆复用'
-    : run.mode === 'remote'
-      ? run.model
-      : source === 'demo'
-        ? '回放记录'
-        : '本机执行'
-  const review = <Review run={run} saved={saved} onFeedback={onFeedback} notify={notify} />
+  const method =
+    run.model === 'reviewed-term'
+      ? '按口径重编译'
+      : run.memories.some((m) => m.used)
+        ? '已复用 SQL'
+        : run.mode === 'remote'
+          ? run.model
+          : source === 'demo'
+            ? '回放记录'
+            : '本机执行'
+  const review = (
+    <Review
+      run={run}
+      saved={saved}
+      metrics={metrics}
+      memoryEnabled={memoryEnabled}
+      onBound={() => setJustBound(true)}
+      onFeedback={onFeedback}
+      notify={notify}
+    />
+  )
   return (
     <>
-      {ready ? (
+      {justBound && saved?.term ? (
+        <section className="surface status-card term-confirmed" role="status">
+          <CircleCheck />
+          <div>
+            <h2>团队叫法已绑定</h2>
+            <p>
+              「{saved.term}」将按「
+              {metrics.find((m) => m.id === saved.metric_id)?.title ?? saved.metric_id}」统计。
+              {memoryEnabled
+                ? '现在可以重新问数，或换个时间、地区和分组。'
+                : '请先在「运行设置」中开启记忆召回。'}
+            </p>
+          </div>
+          <div className="bi-review">
+            <a className="btn plain term-manage" href="#/knowledge?tab=memory">
+              管理叫法
+            </a>
+            {memoryEnabled && (
+              <button type="button" className="btn primary" onClick={onRerun}>
+                重新问数
+                <ArrowRight size={14} />
+              </button>
+            )}
+          </div>
+        </section>
+      ) : ready ? (
         <>
           <div className="result-summary">
             <div className="result-title">
@@ -384,7 +304,14 @@ export default function Results({
           {run.status === 'clarify' && source === 'live' && review}
         </section>
       )}
-      <Evidence run={run} notify={notify} selected={selected} />
+      {justBound ? (
+        <details className="term-original">
+          <summary>查看绑定前的执行轨迹</summary>
+          {evidence}
+        </details>
+      ) : (
+        evidence
+      )}
     </>
   )
 }

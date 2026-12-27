@@ -37,7 +37,7 @@ import {
   switchMode,
   testAttack,
 } from './client'
-import type { Audit, Demo, Example, Experience, Report, Run, View } from './domain'
+import type { Audit, Demo, Example, Experience, Feedback, Report, Run, View } from './domain'
 import { readError } from './format'
 
 const Knowledge = lazy(() => import('./knowledge/Knowledge'))
@@ -194,12 +194,17 @@ export default function App() {
     if (r.status === 'completed')
       setRecent((prev) => [r.question, ...prev.filter((q) => q !== r.question)].slice(0, 5))
   }, [])
-  async function feedback(r: Run, kind: Experience['kind'], note: string, sql?: string) {
+  async function feedback(r: Run, body: Feedback) {
     if (source === 'live') {
-      await saveFeedback(r, kind, note, sql)
-      setMemories(await fetchMemories())
-      tell('已通过只读复验，写入本机记忆库。')
+      const entry = await saveFeedback(r, body)
+      setMemories((prev) => [entry, ...prev.filter((m) => m.id !== entry.id)].slice(0, 500))
+      tell(
+        entry.term
+          ? '团队叫法已通过只读复验，已写入本机记忆库。'
+          : '已通过只读复验，写入本机记忆库。',
+      )
     } else {
+      const { kind, note = '' } = body
       const existing = memories.find((m) => m.question === r.question)
       const item: Experience = {
         id: existing?.id ?? r.id,
@@ -441,6 +446,16 @@ export default function App() {
             公开站点可回放收录的问题。在电脑上启动项目后，能使用离线引擎或连接兼容模型，也可以提交 SQL
             纠偏。
           </p>
+          {source === 'live' && data.metrics.some((m) => m.bindable) && (
+            <>
+              <h3>让系统记住团队叫法</h3>
+              <p>
+                先问「2025 Q2
+                华南严选流水是多少？」。打开「纠偏」中的「绑定团队叫法」，将「严选流水」绑定到「有效
+                GMV」。再问「请分渠道看 2025 Q4 华东的严选流水」，系统会按新条件编写 SQL。
+              </p>
+            </>
+          )}
           <div className="dialog-foot">
             <a
               href={github + '/blob/main/docs/ARCHITECTURE_AND_WALKTHROUGH.md'}
