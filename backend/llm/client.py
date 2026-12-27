@@ -117,6 +117,7 @@ class LLMClient:
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         mode, api_key = mode.strip().lower(), api_key.strip()
+        self._api_key = api_key
         if mode not in ("auto", "local", "remote"):
             raise LLMError("config", "DATAOPS_LLM_MODE 必须为 auto、local 或 remote。")
         if mode == "local" or (mode == "auto" and not api_key):
@@ -127,11 +128,13 @@ class LLMClient:
         self._url = _endpoint(base_url.strip() or _OPENAI, api_key)
         default = "gpt-4o-mini" if self._url == _OPENAI + "/chat/completions" else ""
         self.model = model.strip() or default
-        if api_key and (api_key == self.model or (len(api_key) >= 8 and api_key in self._url)):
+        if api_key and (
+            api_key == self.model
+            or (len(api_key) >= 8 and (api_key in self._url or api_key in self.model))
+        ):
             raise LLMError("config", "请将密钥仅填写在 DATAOPS_API_KEY 中。")
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}", self.model):
             raise LLMError("config", "请配置兼容服务的 DATAOPS_MODEL 模型名。")
-        self._api_key = api_key
         self._transport = transport
 
     @classmethod
@@ -144,11 +147,18 @@ class LLMClient:
             transport=transport,
         )
 
+    def contains_credential(self, value: str) -> bool:
+        """Catch the configured credential independently of provider-specific prefixes."""
+        if not self._api_key:
+            return False
+        text = unicodedata.normalize("NFKC", value).translate(_IGNORABLE)
+        return self._api_key in text
+
     def _check_privacy(self, text: str) -> None:
         text = unicodedata.normalize("NFKC", text).translate(_IGNORABLE)
         if re.search(r"[\ud800-\udfff]", text):
             raise LLMError("encoding", "输入包含无效字符。")
-        if _SENSITIVE.search(text) or (self._api_key and self._api_key in text):
+        if _SENSITIVE.search(text) or self.contains_credential(text):
             raise LLMError("privacy", "模型输入或输出可能包含敏感值，已拦截。")
 
     def generate(

@@ -244,3 +244,10 @@ def test_wall_clock_timeout_during_response(monkeypatch):
     with pytest.raises(LLMError) as exc:
         client.generate("GMV", CONTEXT)
     assert exc.value.code == "timeout" and exc.value.retryable
+
+
+def test_embedded_configured_credential_never_becomes_a_public_model_name():
+    test_marker = "public-example-name-marker"
+    with pytest.raises(LLMError) as failure:
+        LLMClient(mode="remote", api_key=test_marker, model=f"demo/{test_marker}")
+    assert test_marker not in str(failure.value)

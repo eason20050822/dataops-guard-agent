@@ -16,6 +16,7 @@ from backend.agent.planner import compile_sql
 from backend.agent.session import Receipt, Receipts
 from backend.config import Settings
 from backend.guardrails import GuardViolation, check_prompt, execute_readonly, guard_sql
+from backend.guardrails.policy import has_private_value
 from backend.llm import LLMClient, LLMError
 from backend.memory import MemoryStore, conservative_match
 from backend.memory.terms import expand
@@ -122,6 +123,10 @@ class Agent:
         sql = feedback.sql.strip() if feedback.sql is not None else result.sql
         term, metric = feedback.term.strip(), feedback.metric_id.strip()
         try:
+            if any(
+                self.llm.contains_credential(value) for value in (sql, feedback.note, term, metric)
+            ):
+                raise GuardViolation("pii", "private_value", "请移除反馈中的私密信息或访问凭据。")
             if term or metric:
                 if feedback.kind != "correction" or result.model in {
                     "cohort-analysis",
@@ -178,7 +183,7 @@ class Agent:
         flow = _Flow(result, perf_counter())
         try:
             raw = bool(_RAW_SQL.search(q))
-            if _PRIVATE_VALUE.search(q):
+            if _PRIVATE_VALUE.search(q) or has_private_value(q) or self.llm.contains_credential(q):
                 raise GuardViolation("pii", "private_value", "请移除个人信息或密钥后再提问。")
             if not raw:
                 check_prompt(q)
