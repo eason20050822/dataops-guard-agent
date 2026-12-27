@@ -45,6 +45,12 @@ def test_offline_does_not_require_valid_remote_config_or_http(mode, key, monkeyp
     [
         ("", "", KEY, "https://api.openai.com/v1/chat/completions"),
         (
+            "https://api.openai.com/v1",
+            "configured-model",
+            KEY,
+            "https://api.openai.com/v1/chat/completions",
+        ),
+        (
             "https://api.deepseek.com/v1/",
             "deepseek-chat",
             KEY,
@@ -94,8 +100,14 @@ def test_chat_compatible_requests(monkeypatch, base, model, key, expected):
     assert KEY.encode() not in request.content
     assert request.extensions["timeout"]["connect"] == 5
     payload = json.loads(request.content)
-    assert payload["model"] == (model or "gpt-4o-mini")
-    assert payload["temperature"] == 0
+    assert payload["model"] == (model or "gpt-6-luna")
+    if expected == "https://api.openai.com/v1/chat/completions":
+        assert payload["max_completion_tokens"] == 2048
+        assert payload.get("reasoning_effort") == ("none" if not model else None)
+        assert "temperature" not in payload and "max_tokens" not in payload
+    else:
+        assert payload["temperature"] == 0 and payload["max_tokens"] == 2048
+        assert "max_completion_tokens" not in payload and "reasoning_effort" not in payload
     system, user = payload["messages"]
     assert system["role"] == "system" and "SQLite" in system["content"]
     assert user["role"] == "user"

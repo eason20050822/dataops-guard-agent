@@ -126,7 +126,8 @@ class LLMClient:
             return
         self.mode = "remote"
         self._url = _endpoint(base_url.strip() or _OPENAI, api_key)
-        default = "gpt-4o-mini" if self._url == _OPENAI + "/chat/completions" else ""
+        self._official = self._url == _OPENAI + "/chat/completions"
+        default = "gpt-6-luna" if self._official else ""
         self.model = model.strip() or default
         if api_key and (
             api_key == self.model
@@ -187,9 +188,14 @@ class LLMClient:
                 {"role": "user", "content": json.dumps(inputs, ensure_ascii=False)},
             ],
             "stream": False,
-            "temperature": 0,
-            "max_tokens": 2_048,
         }
+        if self._official:
+            payload["max_completion_tokens"] = 2_048
+            if self.model == "gpt-6-luna":
+                payload["reasoning_effort"] = "none"
+        else:
+            # Older compatible services still expect the original Chat parameter.
+            payload.update(temperature=0, max_tokens=2_048)
         sql = _extract_sql(self._request(payload))
         self._check_privacy(sql)
         return sql

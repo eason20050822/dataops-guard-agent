@@ -102,6 +102,8 @@ npm run test:e2e
 
 ## 接入兼容模型
 
+[五种服务的配置示例与排障指南](docs/MODEL_SETUP.md) 覆盖 OpenAI、DeepSeek、通义千问、智谱 GLM 与 Ollama。仓库测试使用模拟传输和本地 HTTP 替身，未调用外部付费模型。
+
 将 [环境变量模板](.env.example) 复制为根目录的 `.env`。保留 `DATAOPS_LLM_MODE=auto` 且密钥为空时使用本地引擎。填写兼容服务的 `DATAOPS_API_KEY`、`DATAOPS_BASE_URL` 和 `DATAOPS_MODEL` 后重启服务。使用本机 Ollama 时可设 `remote`、`http://127.0.0.1:11434/v1` 和已安装的模型名。
 
 远程模式可能外发问题、公开表结构、经筛选的口径和参考 SQL。不要输入真实个人信息或商业秘密。固定经营归因仍走本机五段对账。远程生成的查询经同一套只读策略验证，错误会明确返回。
