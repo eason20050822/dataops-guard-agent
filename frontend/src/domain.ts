@@ -102,12 +102,40 @@ export interface Drill {
   chart: ChartConfig
   insight: string
 }
+export interface NetBridge {
+  prior: string
+  current: string
+  opening_cents: number
+  paid_change_cents: number
+  refund_effect_cents: number
+  closing_cents: number
+  change_cents: number
+}
+export interface BatchStats {
+  batch: string
+  orders: number
+  refunded: number
+  delayed: number
+  refund_rate: number
+  delay_rate: number
+  mean_days: number
+}
+export interface BatchComparison {
+  sku: string
+  focus: BatchStats
+  peer: BatchStats
+  refund_gap_pp: number
+  delay_gap_pp: number
+  delivery_gap_days: number
+}
 export interface Analysis {
   chart: ChartConfig
   indicators: Indicator[]
   summary: string
   actions: string[]
   caveat: string
+  bridge?: NetBridge | null
+  peer?: BatchComparison | null
 }
 export interface Run {
   id: string

@@ -395,6 +395,16 @@ print(calculate(formula, current=382137.53, previous=0))          # None
 
 [下钻分析](../backend/analysis/drills.py)和普通分析会返回图表类型、横轴、数值序列和单位。[`Visualization.tsx`](../frontend/src/ask/Visualization.tsx) 负责渲染，[`DataGrid.tsx`](../frontend/src/ask/DataGrid.tsx) 负责展示原始数据。逐月变化适合折线，渠道净额增减适合比较正负方向。普通分组查询仅在指标可加总、分组完整且 2 至 6 组均为正值等条件满足时才考虑饼图。各地区退款率的分母各不相同，不能拼成一个整体。
 
+### 用同一批 SQL 核验两张衍生图
+
+打开[华东归因案例](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=A01)，试着从图表追到原始 SQL。[计算模块](../backend/analysis/reconciliation.py)只接收已通过只读校验的结果行。[图表组件](../frontend/src/ask/Reconciliation.tsx)用 `sourceIndex` 指回原查询，因此即使图表菜单有七个选项，SQL 审计仍然只有五条。
+
+- **净额拆解**来自「周期对比」的两行。先按分核对两期各自的 `实付 − 退款 = 净额`，再计算 `上期净额 + 实付增量 − 退款增量 = 本期净额`。主案例中间两根柱分别是 +107,651.23 元和 −183,601.50 元。金额缺失、超出分位精度或任一期未对账时，界面隐藏这张图。
+- **同款对照**来自「批次与商品」。以本期退款分摊额最高的一行为起点，在相同 SKU、同一季度的其他批次中选择支付订单最多的一组。并列按批次编号排序。没有同季样本、分母为零、返回行达到上限或单数与比率不一致时，不展示对照。差值由图上两位小数的比率相减得到，单位为百分点。
+- 本例的 376 / 466 和 5 / 57 是**含该商品且有退款的订单**占含该商品支付订单的比例。订单级退款表无法指出到底是哪一件商品被退。配送延迟与退款也可能发生在同一单。核对分母、计量单位和同组覆盖后，才适合提出进一步排查建议。
+
+[用独立订单明细复算两份数仓](../tests/test_reconciliation.py) · [用浏览器检查金额、CSV 和 SQL 来源](../frontend/e2e/reconciliation.spec.ts)
+
 ## 8. 纠偏后，系统究竟记住了什么
 
 [`Agent.feedback`](../backend/agent/engine.py) 根据 `run_id` 找到服务端保存的任务，`POST /api/feedback` 只接受已完成或需要澄清的问题。点赞只能保存服务端已执行的 SQL。纠偏可提交修订 SQL 或确认团队叫法。多查询归因只允许改备注，以免主表和下钻采用不同口径。

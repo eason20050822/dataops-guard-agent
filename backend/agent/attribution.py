@@ -225,7 +225,9 @@ def _batches(scope: str) -> str:
                ROUND(100.0 * SUM(cents) / NULLIF(SUM(SUM(cents)) OVER (), 0), 2) AS "退款额占比",
                ROUND(100.0 * AVG(returned > 0), 2) AS "退款率",
                ROUND(100.0 * AVG(delivery_days > 7), 2) AS "履约延迟率",
-               ROUND(AVG(delivery_days), 2) AS "平均配送天数"
+               ROUND(AVG(delivery_days), 2) AS "平均配送天数",
+               SUM(returned > 0) AS "退款单数",
+               SUM(delivery_days > 7) AS "延迟单数"
         FROM allocated GROUP BY sku, batch_no ORDER BY SUM(cents) DESC, sku, batch_no
     """
 

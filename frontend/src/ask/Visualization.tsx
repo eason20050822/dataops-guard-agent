@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useState } from 'react'
 import {
   Area,
   Bar,
@@ -23,9 +23,10 @@ import {
   Table2,
 } from 'lucide-react'
 import Modal from '../Modal'
-import type { ChartConfig, Drill, Row, Run, Scalar } from '../domain'
+import type { ChartConfig, Row, Scalar } from '../domain'
 import { displayName, exportCsv, numeric, shortNumber, valueOf } from '../format'
 import DataGrid from './DataGrid'
+import { type EvidenceView, PeerChart, Waterfall } from './Reconciliation'
 
 const colors = ['#55E0BA', '#82A8FF', '#FD976F', '#B29AFA', '#F4CB76', '#87D8EB']
 const seriesColors: Record<string, string> = {
@@ -35,17 +36,6 @@ const seriesColors: Record<string, string> = {
 }
 const getColor = (name: string, idx: number) =>
   /^(同期|上期)/.test(name) ? colors[3] : (seriesColors[name] ?? colors[idx % colors.length])
-
-export function views(run: Run): Drill[] {
-  const summary = {
-    title: run.drills.length ? '周期对比' : run.analysis.chart.title || '查询结果',
-    sql: run.sql,
-    rows: run.rows,
-    chart: run.analysis.chart,
-    insight: '',
-  }
-  return [summary, ...run.drills]
-}
 
 export function Spark({ values, positive }: { values: number[]; positive: boolean }) {
   const id = useId().replace(/:/g, '')
@@ -405,26 +395,23 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
 }
 
 export default function Visualization({
-  run,
+  sets,
   selected,
   onSelect,
 }: {
-  run: Run
+  sets: EvidenceView[]
   selected: number
   onSelect: (index: number) => void
 }) {
-  const sets = views(run)
   const item = sets[selected] || sets[0]
   const [display, setDisplay] = useState<'chart' | 'table'>('chart')
   const [wide, setWide] = useState(false)
+  // Keep the selector mounted so a keyboard user can move through multiple views.
+  useLayoutEffect(() => setDisplay('chart'), [selected])
   const noChart = item.chart.type === 'table'
   const showTable = display === 'table' || noChart
   const title =
     item.title === '逐月拆解' ? 'GMV 与退款趋势' : displayName(item.chart.title || item.title)
-  function choose(index: number) {
-    onSelect(index)
-    setDisplay('chart')
-  }
   const tools = (
     <div className="viz-tools">
       {!noChart && (
@@ -472,6 +459,10 @@ export default function Visualization({
   )
   const plot = showTable ? (
     <DataGrid key={item.title} rows={item.rows} />
+  ) : item.bridge ? (
+    <Waterfall bridge={item.bridge} />
+  ) : item.peer ? (
+    <PeerChart peer={item.peer} />
   ) : (
     <Plot key={item.title} config={item.chart} rows={item.rows} />
   )
@@ -484,7 +475,7 @@ export default function Visualization({
             <select
               aria-label="切换分析维度"
               value={selected}
-              onChange={(e) => choose(+e.target.value)}
+              onChange={(e) => onSelect(+e.target.value)}
             >
               {sets.map((set, i) => (
                 <option key={i} value={i}>

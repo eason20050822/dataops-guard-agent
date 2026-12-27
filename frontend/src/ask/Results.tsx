@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -6,6 +6,7 @@ import {
   ArrowUpDown,
   Boxes,
   ChartColumn,
+  ChartNoAxesCombined,
   ChevronRight,
   CircleCheck,
   Coins,
@@ -16,12 +17,13 @@ import {
   Sparkles,
   Wallet,
 } from 'lucide-react'
-import type { Experience, FeedbackFn, Indicator, Metric, Run } from '../domain'
+import type { BatchComparison, Experience, FeedbackFn, Indicator, Metric, Run } from '../domain'
 import { displayName, numeric, valueOf } from '../format'
 import { source } from '../client'
 import Modal from '../Modal'
 import Visualization, { Spark } from './Visualization'
 import Evidence from './Evidence'
+import { evidenceViews, type EvidenceView } from './Reconciliation'
 
 import Review from './Review'
 
@@ -68,17 +70,93 @@ function MetricTile({ item, run, index }: { item: Indicator; run: Run; index: nu
   )
 }
 
-function Summary({ run, choose }: { run: Run; choose: (index: number) => void }) {
+function BusinessText({ value }: { value: string }) {
+  const segments = displayName(value)
+    .replace(/） 的/g, '）的')
+    .split(/(\d{4}-\d{2}(?:-\d{2})?|\d{4} Q[1-4]|[+-]?[\d,]+\.\d{2}(?:%| (?:元|个百分点|天|小时))?)/g)
+  return (
+    <>
+      {segments.map((part, i) =>
+        i % 2 ? (
+          <span className="date-unit" key={i}>
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  )
+}
+
+function PeerDetails({ peer, open }: { peer: BatchComparison; open: () => void }) {
+  return (
+    <div className="peer-dialog">
+      <h4>
+        {peer.sku} 同款批次对照
+        <button className="peer-link" type="button" onClick={open}>
+          查看对照图 <ArrowRight size={13} />
+        </button>
+      </h4>
+      <table className="peer-table" aria-label="同款同季订单对照">
+        <thead>
+          <tr>
+            <th>批次</th>
+            <th>支付单</th>
+            <th>延迟单</th>
+            <th>退款单</th>
+            <th>平均配送</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[peer.focus, peer.peer].map((item) => (
+            <tr key={item.batch}>
+              <td>{item.batch}</td>
+              <td>{item.orders}</td>
+              <td>{item.delayed}</td>
+              <td>{item.refunded}</td>
+              <td>{numeric(item.mean_days, 2)} 天</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="peer-disclaimer">
+        同一季度内，按退款分摊额选取首位批次，与该 SKU
+        其他批次中订单最多的一组对照。两组样本量不同，发货条件也可能有差异。
+      </p>
+    </div>
+  )
+}
+
+function Summary({
+  run,
+  views,
+  choose,
+}: {
+  run: Run
+  views: EvidenceView[]
+  choose: (index: number) => void
+}) {
   const [show, setShow] = useState(false)
-  const [ref, now] = run.rows
+  const bridgeIndex = views.findIndex((v) => v.bridge)
+  const peerIndex = views.findIndex((v) => v.peer)
+  function openView(index: number) {
+    choose(index)
+    setShow(false)
+    if (window.matchMedia('(max-width: 880px)').matches) {
+      requestAnimationFrame(() =>
+        document.querySelector('.result-pair .visualization')?.scrollIntoView({ block: 'center' }),
+      )
+    }
+  }
   const reason = run.drills.findIndex((d) => d.title === '退款原因')
   const batch = run.drills.findIndex((d) => d.title === '批次与商品')
   const r = run.drills[reason]?.rows[0],
     s = run.drills[batch]?.rows[0]
-  const bridge = run.metric_id === 'net_gmv' && run.drills.length > 0 && now && ref
-  const paid = bridge ? Number(now['实付GMV']) - Number(ref['实付GMV']) : 0
-  const refund = bridge ? Number(now['退款金额']) - Number(ref['退款金额']) : 0
-  const showBridge = bridge && paid > 0 && refund > paid && r && s
+  const bridge = views[bridgeIndex]?.bridge
+  const paid = bridge ? bridge.paid_change_cents / 100 : 0
+  const refund = bridge ? -bridge.refund_effect_cents / 100 : 0
+  const showBridge = run.metric_id === 'net_gmv' && bridge && paid > 0 && refund > paid && r && s
   const summary = run.analysis
   return (
     <aside className="surface bi-insights">
@@ -113,19 +191,7 @@ function Summary({ run, choose }: { run: Run; choose: (index: number) => void })
                 Number(s['退款额占比']),
               ],
             ].map(([id, label, ratio]) => (
-              <button
-                key={id}
-                onClick={(event) => {
-                  choose(Number(id) + 1)
-                  const block = event.currentTarget
-                    .closest('.result-pair')
-                    ?.querySelector<HTMLElement>('.visualization')
-                  if (window.matchMedia('(max-width: 880px)').matches) {
-                    requestAnimationFrame(() => block?.scrollIntoView({ block: 'center' }))
-                  }
-                }}
-                title="查看对应明细"
-              >
+              <button key={id} onClick={() => openView(Number(id) + 1)} title="查看对应明细">
                 <span>
                   {label}
                   <ChevronRight size={12} />
@@ -141,7 +207,9 @@ function Summary({ run, choose }: { run: Run; choose: (index: number) => void })
         </>
       ) : (
         <>
-          <p className="insight-plain">{summary.summary}</p>
+          <p className="insight-plain">
+            <BusinessText value={summary.summary} />
+          </p>
           {summary.actions.length > 0 && (
             <div className="next-move">
               <b>建议跟进</b>
@@ -150,13 +218,26 @@ function Summary({ run, choose }: { run: Run; choose: (index: number) => void })
           )}
         </>
       )}
-      <button className="insight-open" onClick={() => setShow(true)}>
-        查看分析与行动建议 <ArrowRight size={14} />
-      </button>
+      <div className="insight-links">
+        <button className="insight-open" onClick={() => setShow(true)}>
+          查看分析与行动建议 <ArrowRight size={14} />
+        </button>
+        {bridge && (
+          <button className="bridge-link" type="button" onClick={() => openView(bridgeIndex)}>
+            <ChartNoAxesCombined size={14} />
+            净额拆解
+          </button>
+        )}
+      </div>
       {show && (
         <Modal title="分析与行动建议" onClose={() => setShow(false)}>
           <h3>经营结论</h3>
-          <p>{summary.summary}</p>
+          <p>
+            <BusinessText value={summary.summary} />
+          </p>
+          {summary.peer && peerIndex >= 0 && (
+            <PeerDetails peer={summary.peer} open={() => openView(peerIndex)} />
+          )}
           {summary.actions.length > 0 && (
             <>
               <h3>建议跟进</h3>
@@ -206,7 +287,9 @@ export default function Results({
   )
   const [justBound, setJustBound] = useState(false)
   const saved = memories.find((m) => m.question === run.question)
-  const evidence = <Evidence metrics={metrics} run={run} notify={notify} selected={selected} />
+  const views = useMemo(() => evidenceViews(run), [run])
+  const sqlIndex = views[selected]?.sourceIndex ?? 0
+  const evidence = <Evidence metrics={metrics} run={run} notify={notify} selected={sqlIndex} />
   const ready = run.status === 'completed'
   const approved = run.status === 'pending'
   const method =
@@ -278,8 +361,8 @@ export default function Results({
             </div>
           )}
           <div className="result-pair">
-            <Visualization run={run} selected={selected} onSelect={setSelected} />
-            <Summary run={run} choose={setSelected} />
+            <Visualization sets={views} selected={selected} onSelect={setSelected} />
+            <Summary run={run} views={views} choose={setSelected} />
           </div>
           {run.truncated && <div className="tag">已到 200 行上限，请收窄范围后核对。</div>}
         </>

@@ -1,10 +1,11 @@
 """Two-period reconciliation and descriptive (non-causal) evidence."""
 
 from backend.agent.intent import Intent
-from backend.models import Analysis, Chart, Drill, Indicator, Row
+from backend.models import Analysis, Chart, Drill, Indicator, NetBridge, Row
 
 from .drills import AMOUNTS, refund_evidence
 from .measures import UNITS, change, display, indicator, movement
+from .reconciliation import compare_batches, net_bridge
 from .sandbox import calculate, is_number
 from .summary import fallback
 
@@ -31,17 +32,18 @@ def _period(row: Row) -> Row | None:
     return {**row, "客单价": aov}
 
 
-def _bridge(base: Row, current: Row) -> str:
-    paid, refunds, net = (
-        calculate("now - prior", now=current[k], prior=base[k])
-        for k in ("实付GMV", "退款金额", "净GMV")
-    )
-    if calculate("paid - refunds - net", paid=paid, refunds=refunds, net=net):
-        return "两期净额差与实付、退款变化未对齐，需复核口径。"
+def _bridge(bridge: NetBridge | None) -> str:
+    if bridge is None:
+        return "净额与实付、退款未对齐，需复核两期口径。"
+    paid = bridge.paid_change_cents / 100
+    refunds = -bridge.refund_effect_cents / 100
+    net = bridge.change_cents / 100
     return f"实付{movement(paid)}，退款{movement(refunds)}，净额{movement(net)}。"
 
 
-def _summary(i: Intent, base: Row, current: Row, key: Indicator, compare: str) -> str:
+def _summary(
+    i: Intent, base: Row, current: Row, key: Indicator, compare: str, bridge: NetBridge | None
+) -> str:
     channel = f"{i.channel}渠道" if i.channel else ""
     scope = " ".join(filter(None, (current["周期"], i.region, channel)))
     name, value = key.label, key.value
@@ -56,7 +58,7 @@ def _summary(i: Intent, base: Row, current: Row, key: Indicator, compare: str) -
             + f"本期支付 {current['支付订单数']:,} 单，客单价 {display(current['客单价'], '元')}。"
         )
     if i.metric in {"net_gmv", "refund_amount"}:
-        text += _bridge(base, current)
+        text += _bridge(bridge)
         if is_number(base.get("退款率")) and is_number(current.get("退款率")):
             prior_rate, rate = base["退款率"], current["退款率"]
             if rate != prior_rate:
@@ -109,7 +111,8 @@ def attribute(i: Intent, rows: list[Row], drills: list[Drill]) -> Analysis:
         unit=key.unit,
         title=f"{key.label} · {compare}对照",
     )
-    summary = _summary(i, base, current, key, compare)
+    bridge = net_bridge(base, current)
+    summary = _summary(i, base, current, key, compare, bridge)
     reason, batch = refund_evidence(drills) if current["退款金额"] > 0 else (None, None)
     extra, actions = _next_steps(reason, batch, i.metric)
     return Analysis(
@@ -117,6 +120,8 @@ def attribute(i: Intent, rows: list[Row], drills: list[Drill]) -> Analysis:
         indicators=kpis,
         summary=summary + extra,
         actions=actions,
+        bridge=bridge,
+        peer=compare_batches(drills, batch),
         caveat=(
             "按下单日归集已结算退款，末期订单仍可能退款。原因与批次的占比不能相加。"
             "这些数据只显示关联，无法单独证明因果关系。"

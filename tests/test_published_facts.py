@@ -9,6 +9,10 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
+from backend.agent.engine import Agent
+from backend.config import Settings
+from backend.llm import LLMClient
+
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "frontend/public/data"
 DOCS = ROOT / "docs"
@@ -144,6 +148,39 @@ def test_a01_batch_and_reason_splits_are_separate_reconciliations(demo):
         r = batches[batch]
         rates = [f"{r[k]:.2f}%" for k in ("履约延迟率", "退款率")]
         _together(PLAYBOOK, batch, r["支付订单数"], *rates)
+
+
+def test_copyable_sql_examples_are_runnable_through_the_normal_approval_flow(tmp_path, demo):
+    """Use the exact fenced SQL a candidate might copy from each document."""
+    agent = Agent(Settings(tmp_path), LLMClient(mode="local"))
+
+    def examples(doc):
+        blocks = re.findall(r"^`{3}sql\n(.*?)\n`{3}$", doc.read_text("utf8"), re.S | re.M)
+        for block in blocks:
+            plan = agent.ask(block, memory=False, confirm=True)
+            assert plan.status == "pending" and not plan.rows, doc
+            answer = agent.confirm(plan.id)
+            assert answer.status == "completed" and answer.sql == plan.sql
+            yield answer.rows
+
+    [gmv] = examples(GUIDE)
+    assert gmv == [{"实付GMV": 587304.10, "有效GMV": 392775.57, "净GMV": 382137.53}]
+    batches, cells, buyers = examples(PLAYBOOK)
+    peer = next(e for e in demo["examples"] if e["id"] == "A01")["run"]["analysis"]["peer"]
+    for batch, sample in zip(batches, (peer["focus"], peer["peer"]), strict=True):
+        assert batch["batch_no"] == sample["batch"]
+        assert batch["n"] == sample["orders"]
+        assert Decimal(str(batch["late_pct"])) == sample["delay_rate"]
+        assert Decimal(str(batch["refunded_pct"])) == sample["refund_rate"]
+    assert [r["delay_refunds"] for r in batches] == [375, 1]
+    assert cells == [{"分组数": 56, "可对比分组": 35, "无同组对照的异常批次订单": 143}]
+    _together(PLAYBOOK, *cells[0].values())
+    [in_report] = examples(DOCS / "EVAL_AND_REDTEAM_REPORT.md")
+
+    def ordered(rows):
+        return {r["区域"]: r["高价值客户数"] for r in rows}
+
+    assert ordered(buyers) == ordered(in_report) == {"华东": 47, "华南": 24, "华北": 23, "西部": 14}
 
 
 @pytest.mark.parametrize("page", [README, *sorted(DOCS.glob("*.md"))], ids=lambda p: p.name)

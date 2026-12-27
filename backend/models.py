@@ -126,12 +126,45 @@ class Drill(Contract):
     insight: str = ""
 
 
+class NetBridge(Contract):
+    """Signed cash-flow effects in cents, before any display rounding."""
+
+    prior: str
+    current: str
+    opening_cents: int
+    paid_change_cents: int
+    refund_effect_cents: int
+    closing_cents: int
+    change_cents: int
+
+
+class BatchStats(Contract):
+    batch: str
+    orders: int = Field(gt=0)
+    refunded: int = Field(ge=0)
+    delayed: int = Field(ge=0)
+    refund_rate: float = Field(ge=0, le=100)
+    delay_rate: float = Field(ge=0, le=100)
+    mean_days: float = Field(ge=0)
+
+
+class BatchComparison(Contract):
+    sku: str
+    focus: BatchStats
+    peer: BatchStats
+    refund_gap_pp: float
+    delay_gap_pp: float
+    delivery_gap_days: float
+
+
 class Analysis(Contract):
     chart: Chart = Field(default_factory=lambda: Chart(type="table"))
     indicators: list[Indicator] = Field(default_factory=list)
     summary: str = ""
     actions: list[str] = Field(default_factory=list)
     caveat: str = ""
+    bridge: NetBridge | None = None
+    peer: BatchComparison | None = None
 
 
 class Run(Contract):
