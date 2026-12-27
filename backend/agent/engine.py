@@ -343,14 +343,8 @@ class Agent:
         detail = f"SQLite 返回 {len(run.rows)} 行主结果与 {len(additional)} 组下钻。"
         if run.repairs:
             detail += f" 共改写 {len(run.repairs)} 次，每次重新审查。"
-        yield flow.mark(detail)
-        for title, sql, rows in additional:
-            chart, insight = describe_drill(title, rows)
-            run.drills.append(Drill(title=title, sql=sql, rows=rows, chart=chart, insight=insight))
-        run.analysis = analyze(intent, run.rows, run.drills)
-        if not run.rows:
-            run.status = "empty"
-            run.message = "当前条件下没有可用记录，已保留原筛选范围。"
+        # A client can disconnect after any frame. Persist completed reads
+        # before handing control to the stream consumer, even for an empty result.
         run.audit = self.audit.record(
             run.id,
             run.question,
@@ -359,6 +353,14 @@ class Agent:
             "readonly",
             "只读连接、字段授权与执行预算检查通过。",
         )
+        yield flow.mark(detail)
+        for title, sql, rows in additional:
+            chart, insight = describe_drill(title, rows)
+            run.drills.append(Drill(title=title, sql=sql, rows=rows, chart=chart, insight=insight))
+        run.analysis = analyze(intent, run.rows, run.drills)
+        if not run.rows:
+            run.status = "empty"
+            run.message = "当前条件下没有可用记录，已保留原筛选范围。"
         stage = flow.mark("已完成数值校验和图表推荐。" if run.rows else run.message)
         if run.status == "completed":
             self._remember(run)
