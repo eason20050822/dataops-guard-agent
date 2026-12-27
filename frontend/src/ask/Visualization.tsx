@@ -1,0 +1,406 @@
+import { useId, useState } from 'react'
+import {
+  Area,
+  Bar,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import {
+  ArrowDownToLine,
+  BarChart3,
+  ChartNoAxesCombined,
+  ChevronDown,
+  Maximize2,
+  Table2,
+} from 'lucide-react'
+import Modal from '../Modal'
+import type { ChartConfig, Drill, Row, Run, Scalar } from '../domain'
+import { displayName, exportCsv, numeric, shortNumber, valueOf } from '../format'
+import DataGrid from './DataGrid'
+
+const colors = ['#55E0BA', '#82A8FF', '#FD976F', '#B29AFA', '#F4CB76', '#87D8EB']
+const seriesColors: Record<string, string> = {
+  净GMV: colors[0],
+  实付GMV: colors[1],
+  退款金额: colors[2],
+}
+const getColor = (name: string, idx: number) => seriesColors[name] ?? colors[idx % colors.length]
+
+export function views(run: Run): Drill[] {
+  const summary = {
+    title: run.drills.length ? '周期对比' : run.analysis.chart.title || '查询结果',
+    sql: run.sql,
+    rows: run.rows,
+    chart: run.analysis.chart,
+    insight: '',
+  }
+  return [summary, ...run.drills]
+}
+
+export function Spark({ values, positive }: { values: number[]; positive: boolean }) {
+  const id = useId().replace(/:/g, '')
+  if (values.length < 3) return null
+  const hi = Math.max(...values),
+    lo = Math.min(...values)
+  const points = values.map((v, i) => [
+    (i * 85) / (values.length - 1),
+    27 - ((v - lo) / (hi - lo || 1)) * 22,
+  ])
+  const path = points.map((point, i) => (i ? 'L' : 'M') + point.join(' ')).join(' ')
+  const tone = positive ? '#54dbb4' : '#f78282'
+  return (
+    <svg className="kpi-spark" viewBox="-1 0 88 34" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={'spark' + id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={tone} stopOpacity=".22" />
+          <stop offset="100%" stopColor={tone} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={path + 'L85 34H0Z'} fill={'url(#spark' + id + ')'} />
+      <path
+        d={path}
+        stroke={tone}
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        fill="none"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  )
+}
+
+function formatX(v: unknown) {
+  const value = String(v)
+  if (/^\d{4}-\d{2}$/.test(value)) return Number(value.slice(5)) + '月'
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value.slice(5)
+  if (value.length > 9) return value.slice(0, 8) + '…'
+  return value
+}
+
+function ChartTip({
+  active,
+  payload,
+  axis,
+  unit,
+}: {
+  active?: boolean
+  payload?: readonly { name?: string | number; value?: unknown; color?: string; payload?: Row }[]
+  axis: string
+  unit: string
+}) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="bi-tooltip">
+      <b>{String(payload[0].payload?.[axis] ?? '')}</b>
+      {payload.map((row, i) => (
+        <div key={String(row.name) + i}>
+          <i style={{ background: row.color ?? colors[i] }} />
+          <span>{displayName(String(row.name))}</span>
+          <strong>{valueOf(row.value as Scalar, unit)}</strong>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Donut({ config, rows }: { config: ChartConfig; rows: Row[] }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const name = config.series[0]
+  const total = rows.reduce((s, r) => s + Number(r[name] ?? 0), 0)
+  const current = hover === null ? null : rows[hover]
+  return (
+    <div className="bi-donut">
+      <div className="donut-ring">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1}>
+          <PieChart>
+            <Pie
+              data={rows}
+              dataKey={name}
+              nameKey={config.x}
+              innerRadius="61%"
+              outerRadius="85%"
+              stroke="var(--panel)"
+              paddingAngle={2}
+              startAngle={90}
+              endAngle={-270}
+              isAnimationActive={false}
+              onMouseEnter={(_, index) => setHover(index)}
+              onMouseLeave={() => setHover(null)}
+            >
+              {rows.map((row, i) => (
+                <Cell
+                  key={String(row[config.x])}
+                  fill={colors[i % colors.length]}
+                  opacity={hover === null || hover === i ? 1 : 0.4}
+                />
+              ))}
+            </Pie>
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="donut-summary">
+          <span>{current ? String(current[config.x]) : '合计'}</span>
+          <strong>
+            {current
+              ? numeric((100 * Number(current[name])) / total, 1) + '%'
+              : shortNumber(total) + config.unit}
+          </strong>
+        </div>
+      </div>
+      <div className="donut-labels">
+        {rows.map((r, i) => (
+          <button
+            key={i}
+            onFocus={() => setHover(i)}
+            onBlur={() => setHover(null)}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            onClick={() => setHover(hover === i ? null : i)}
+            className={hover === i ? 'active' : ''}
+          >
+            <i style={{ background: colors[i % colors.length] }} />
+            <span>{String(r[config.x])}</span>
+            <strong>{valueOf(r[name], config.unit)}</strong>
+            <em>{numeric((100 * Number(r[name])) / total, 1)}%</em>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
+  const gradient = 'chart' + useId().replace(/:/g, '')
+  const [hidden, setHidden] = useState<string[]>([])
+  if (!rows.length) return <div className="bi-empty">此范围内没有对应记录</div>
+  if (config.type === 'table' || !config.series.length) return <DataGrid rows={rows} />
+  if (config.type === 'pie') return <Donut rows={rows} config={config} />
+  const series = config.series
+  const line = config.type === 'line'
+  const years = new Set(rows.map((r) => String(r[config.x]).slice(0, 4)))
+  const format = (x: unknown) =>
+    years.size > 1 && /^\d{4}-\d{2}$/.test(String(x))
+      ? String(x).slice(2).replace('-', '/')
+      : formatX(x)
+  return (
+    <div className="bi-chart">
+      <div className="bi-legend">
+        <span>{config.unit ? '单位 · ' + config.unit : ''}</span>
+        {series.map((name, i) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={!hidden.includes(name)}
+            title={series.length > 1 ? '显示或隐藏 ' + name : name}
+            className={hidden.includes(name) ? 'off' : ''}
+            onClick={() =>
+              setHidden((prev) =>
+                prev.includes(name)
+                  ? prev.filter((k) => k !== name)
+                  : prev.length + 1 < series.length
+                    ? [...prev, name]
+                    : prev,
+              )
+            }
+          >
+            <i style={{ background: getColor(name, i) }} />
+            {displayName(name)}
+          </button>
+        ))}
+      </div>
+      <div
+        className="bi-canvas"
+        role="img"
+        aria-label={config.title + '，共 ' + rows.length + ' 组数据'}
+      >
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1}>
+          <ComposedChart data={rows} margin={{ top: 10, right: 15, left: -3, bottom: 0 }} barGap={5}>
+            <defs>
+              <linearGradient x1="0" y1="0" x2="0" y2="1" id={gradient}>
+                <stop offset="0%" stopColor={getColor(series[0], 0)} stopOpacity={0.19} />
+                <stop offset="100%" stopColor={getColor(series[0], 0)} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="#2b3440" strokeDasharray="4 5" />
+            <XAxis
+              dataKey={config.x}
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11.5, fill: '#91a0b3' }}
+              tickMargin={12}
+              height={31}
+              tickFormatter={format}
+              minTickGap={13}
+              interval="preserveStartEnd"
+              padding={line ? { left: 8, right: 10 } : undefined}
+            />
+            <YAxis
+              width={49}
+              axisLine={false}
+              tickLine={false}
+              tick={{ fontSize: 11.5, fill: '#91a0b3' }}
+              tickFormatter={shortNumber}
+              tickMargin={7}
+              tickCount={5}
+              domain={['auto', 'auto']}
+            />
+            <Tooltip
+              cursor={line ? { stroke: '#506174', strokeDasharray: '3 3' } : { fill: '#829dbe0e' }}
+              content={({ active, payload }) => (
+                <ChartTip active={active} payload={payload} unit={config.unit} axis={config.x} />
+              )}
+            />
+            {series.map((name, i) => {
+              const color = getColor(name, i)
+              const common = {
+                dataKey: name,
+                name,
+                hide: hidden.includes(name),
+                isAnimationActive: false,
+              }
+              if (!line)
+                return (
+                  <Bar key={name} {...common} radius={[5, 5, 0, 0]} fill={color} maxBarSize={54} />
+                )
+              const props = {
+                ...common,
+                stroke: color,
+                strokeWidth: i ? 2 : 2.8,
+                activeDot: { r: 5, fill: color, stroke: '#152027', strokeWidth: 2 },
+                dot:
+                  rows.length <= 12
+                    ? { r: 3.5, fill: '#141c23', stroke: color, strokeWidth: 2 }
+                    : (false as const),
+              }
+              return i === 0 ? (
+                <Area
+                  key={name}
+                  {...props}
+                  type="monotone"
+                  fill={'url(#' + gradient + ')'}
+                  fillOpacity={1}
+                />
+              ) : (
+                <Line key={name} {...props} type="monotone" />
+              )
+            })}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
+export default function Visualization({
+  run,
+  selected,
+  onSelect,
+}: {
+  run: Run
+  selected: number
+  onSelect: (index: number) => void
+}) {
+  const sets = views(run)
+  const item = sets[selected] || sets[0]
+  const [display, setDisplay] = useState<'chart' | 'table'>('chart')
+  const [wide, setWide] = useState(false)
+  const noChart = item.chart.type === 'table'
+  const showTable = display === 'table' || noChart
+  const title =
+    item.title === '逐月拆解' ? 'GMV 与退款趋势' : displayName(item.chart.title || item.title)
+  function choose(index: number) {
+    onSelect(index)
+    setDisplay('chart')
+  }
+  const tools = (
+    <div className="viz-tools">
+      {!noChart && (
+        <div className="viz-switch">
+          <button
+            type="button"
+            className={!showTable ? 'current' : ''}
+            aria-label="图表视图"
+            title="图表视图"
+            onClick={() => setDisplay('chart')}
+          >
+            {item.chart.type === 'line' ? <ChartNoAxesCombined size={15} /> : <BarChart3 size={15} />}
+          </button>
+          <button
+            type="button"
+            className={showTable ? 'current' : ''}
+            aria-label="表格视图"
+            title="表格视图"
+            onClick={() => setDisplay('table')}
+          >
+            <Table2 size={15} />
+          </button>
+        </div>
+      )}
+      <button
+        className="icon-btn"
+        title="下载 CSV"
+        aria-label="下载 CSV"
+        onClick={() => exportCsv(item.rows, title)}
+        disabled={!item.rows.length}
+      >
+        <ArrowDownToLine size={16} />
+      </button>
+      {!wide && (
+        <button
+          className="icon-btn"
+          title="放大查看"
+          aria-label="放大查看"
+          onClick={() => setWide(true)}
+        >
+          <Maximize2 size={15} />
+        </button>
+      )}
+    </div>
+  )
+  const plot = showTable ? (
+    <DataGrid key={item.title} rows={item.rows} />
+  ) : (
+    <Plot key={item.title} config={item.chart} rows={item.rows} />
+  )
+  return (
+    <section className="surface visualization" aria-label="数据可视化">
+      <div className="viz-head">
+        <h2>{title}</h2>
+        {sets.length > 1 && (
+          <label className="viz-select">
+            <select
+              aria-label="切换分析维度"
+              value={selected}
+              onChange={(e) => choose(+e.target.value)}
+            >
+              {sets.map((set, i) => (
+                <option key={i} value={i}>
+                  {set.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={12} />
+          </label>
+        )}
+        {tools}
+      </div>
+      <div className="viz-content">{!wide && plot}</div>
+      {item.insight && item.title !== '逐月拆解' && <div className="viz-caption">{item.insight}</div>}
+      {wide && (
+        <Modal title={title} wide onClose={() => setWide(false)}>
+          <div className="wide-tools">{tools}</div>
+          <div className="viz-large">{plot}</div>
+          {item.insight && <p>{item.insight}</p>}
+        </Modal>
+      )}
+    </section>
+  )
+}

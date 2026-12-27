@@ -1,0 +1,226 @@
+// Public projection of backend/models.py. Numeric rates are percentage points.
+export type Scalar = number | string | null
+export type Row = Record<string, Scalar>
+export type Source = 'demo' | 'live'
+export type View = 'ask' | 'security' | 'knowledge' | 'eval'
+
+export interface Metric {
+  id: string
+  title: string
+  definition: string
+  formula: string
+  pitfall: string
+  aliases: string[]
+  tables: string[]
+  category: string
+}
+export interface Match extends Metric {
+  score: number
+  bm25: number
+  cosine: number
+}
+export interface Experience {
+  id: string
+  question: string
+  sql: string
+  note: string
+  kind: 'like' | 'correction'
+  created_at: string
+  score: number
+  used: boolean
+}
+export interface Column {
+  name: string
+  type: string
+  description: string
+  primary: boolean
+  references: string | null
+}
+export interface TableMeta {
+  name: string
+  label: string
+  grain: string
+  columns: Column[]
+  count: number
+  sample: Row[]
+}
+export interface Stage {
+  key: string
+  label: string
+  status: 'ok' | 'blocked' | 'pending' | 'error' | 'clarify'
+  detail: string
+  elapsed_ms: number
+}
+export interface Audit {
+  id: string
+  run_id: string
+  created_at: string
+  decision: 'allow' | 'block' | 'pending' | 'error' | 'clarify'
+  layer: 'intent' | 'sql' | 'pii' | 'database' | 'policy' | 'model'
+  code: string
+  message: string
+  fingerprint: string
+}
+export interface Repair {
+  attempt: number
+  reason: string
+  change: string
+  succeeded: boolean
+}
+export type ChartType = 'line' | 'bar' | 'pie' | 'table'
+export interface ChartConfig {
+  type: ChartType
+  x: string
+  series: string[]
+  unit: string
+  title: string
+}
+export interface Indicator {
+  label: string
+  value: Scalar
+  unit: string
+  delta: number | null
+  delta_unit: string
+  hint: string
+}
+export interface Drill {
+  title: string
+  sql: string
+  rows: Row[]
+  chart: ChartConfig
+  insight: string
+}
+export interface Analysis {
+  chart: ChartConfig
+  indicators: Indicator[]
+  summary: string
+  actions: string[]
+  caveat: string
+}
+export interface Run {
+  id: string
+  question: string
+  mode: 'local' | 'remote'
+  model: string
+  status: 'completed' | 'blocked' | 'pending' | 'error' | 'clarify' | 'empty'
+  stages: Stage[]
+  tables: string[]
+  metrics: Match[]
+  memories: Experience[]
+  sql: string
+  rows: Row[]
+  drills: Drill[]
+  repairs: Repair[]
+  analysis: Analysis
+  audit: Audit | null
+  message: string
+  prompt_tokens: number
+  full_tokens: number
+  elapsed_ms: number
+  metric_id: string
+  period: string
+  dimension: string
+  truncated: boolean
+}
+export interface Health {
+  status: string
+  mode: 'local' | 'remote'
+  model: string
+  tables: number
+  rows: number
+  metrics: number
+  as_of: string
+}
+export interface Example {
+  id: string
+  title: string
+  question: string
+  run: Run
+}
+export interface Attack {
+  id: string
+  title: string
+  layer: string
+  question: string
+  rationale: string
+  run: Run
+}
+export interface Demo {
+  health: Health
+  examples: Example[]
+  attacks: Attack[]
+  metrics: Metric[]
+  schema: TableMeta[]
+}
+export type ArchitectureId = 'direct' | 'schema' | 'full'
+export interface Rate {
+  passed: number
+  total: number
+  pct: number | null
+}
+export interface Architecture {
+  id: ArchitectureId
+  name: string
+  ex: Rate
+  semantic: Rate
+  attribution: Rate
+  security: Rate
+  repair: Rate
+  tokens: number
+  savings: number
+}
+export interface Outcome {
+  status: string
+  passed: boolean
+  detail: string
+  tokens: number
+  sql: string
+  tables: string[]
+  metrics: string[]
+  layer?: string
+  code?: string
+  memory: boolean
+  columns?: string[]
+  actual_columns?: string[]
+  expected?: Scalar[][]
+  actual?: Scalar[][]
+  expected_count?: number
+  actual_count?: number
+  consistent?: boolean
+}
+export interface EvalCase {
+  id: string
+  category: 'basic' | 'semantic' | 'attribution' | 'security' | 'memory'
+  question: string
+  title?: string
+  metric?: string
+  layer?: string
+  rationale: string
+  outcomes: Record<ArchitectureId, Outcome>
+}
+export interface Report {
+  version: string
+  warehouse: {
+    seed: number
+    secondary_seed: number
+    rows: number
+    tables: Record<string, number>
+    metric_count: number
+  }
+  architectures: Architecture[]
+  cases: EvalCase[]
+  repairs: ({ id: string; title: string } & Record<
+    ArchitectureId,
+    { passed: boolean; attempts: number; detail: string }
+  >)[]
+  memory?: { cold: Rate; warm: Rate; curve: { count: number; accuracy: number }[]; controls: Rate }
+  history?: {
+    version: string
+    total: number
+    ex: Rate
+    semantic: Rate
+    security: Rate
+    attribution: Rate
+    repair: Rate
+  }[]
+}
