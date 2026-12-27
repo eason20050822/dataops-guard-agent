@@ -105,6 +105,29 @@ def test_pair_normalization_reads_measured_delta_and_the_requested_column_only()
     assert field.normalize(12, run) == [[10, 9]]
 
 
+@pytest.mark.parametrize(
+    ("month", "measure", "valid"),
+    [
+        ("2025-11", "净GMV", True),
+        ("2024-11", "净GMV", False),
+        ("2025-11", "实付GMV", False),
+        ("11", "净GMV", False),
+        ("2025-13", "净GMV", False),
+    ],
+)
+def test_explicit_month_normalization_keeps_the_requested_year_and_measure(month, measure, valid):
+    run = Run(
+        id="sample",
+        mode="local",
+        model="fixture",
+        question="示例",
+        rows=[{"月份": month, measure: 1}],
+    )
+    observed = field.normalize(56, run)
+    assert observed == ([[11, 1]] if valid else [[month, 1]])
+    assert field.normalize(57, run) == [[month, 1]]
+
+
 def test_one_fixed_reason_can_be_a_label_without_losing_other_group_keys():
     run = Run(
         id="sample",

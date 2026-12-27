@@ -61,11 +61,46 @@ def extract_items(q: str) -> Items:
     return Items(text.strip(), sku, batch)
 
 
-def refund_reason(q: str) -> str:
+def reason_values(value: str | tuple[str, ...]) -> tuple[str, ...]:
+    options = (value,) if type(value) is str else value
+    if (
+        type(options) is not tuple
+        or not options
+        or any(type(v) is not str or v not in REASONS for v in options)
+        or len(set(options)) != len(options)
+    ):
+        raise Clarify("请选择不重复的已登记退款原因。")
+    return options
+
+
+def reason_condition(value: str | tuple[str, ...], *, prompt: bool = False) -> str:
+    column = "refunds.reason" if prompt else "r.reason"
+    options = reason_values(value)
+    if len(options) == 1:
+        return f"{column} = '{options[0]}'"
+    names = ", ".join(f"'{v}'" for v in options)
+    return f"{column} IN ({names})"
+
+
+def refund_reason(q: str) -> str | tuple[str, ...]:
     """Only a refund question can turn a delivery metric into a reason filter."""
     if not re.search(r"退款|退货|退了", q):
         return ""
     matches = {key for key in REASONS if key in q}
+    if matches and "或" in q:
+        # A reason is a single-valued field per refund. Only an explicit
+        # disjunction of complete, known labels can select several at once.
+        reason = "(?:" + "|".join(REASONS) + ")"
+        chain = re.search(rf"{reason}(?:或者?{reason})+", q)
+        if not chain or "或" in (q[: chain.start()] + q[chain.end() :]):
+            raise Clarify("退款原因只能用「或」连接已登记的完整名称。")
+        values = tuple(re.split(r"或者?", chain.group()))
+        unbound_split = re.search(r"分别|各自", q) and not re.search(
+            r"按月|按日|逐月|逐日|每日|每月", q
+        )
+        if set(values) != matches or unbound_split or re.search(r"同时|都满足|按原因", q):
+            raise Clarify("请指定一组可替代的退款原因，分别查看时可按退款原因分组。")
+        return reason_values(values)
     if "履约延迟" in matches and not re.search(
         r"因(?:为)?履约延迟|履约延迟(?:导致|原因|引起|产生|的)?(?:了)?(?:退款|退货)|退款原因(?:为|是)?履约延迟",
         q,

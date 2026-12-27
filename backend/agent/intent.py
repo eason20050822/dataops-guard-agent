@@ -14,6 +14,7 @@ from backend.agent.filters import (
     refund_reason,
     ticket_filter,
 )
+from backend.agent.month_selection import MonthSelection, take_months
 from backend.agent.predicates import Bound, take_bound, take_day_class
 from backend.agent.qualifiers import Clarify, refine_measure, validate_scope
 from backend.models import Match
@@ -52,7 +53,7 @@ class Intent:
     refund_kind: str = ""
     settlement: bool = False
     batch: str = ""
-    reason: str = ""
+    reason: str | tuple[str, ...] = ""
     ticket_type: str = ""
     ticket_date: bool = False
     asserted_direction: str = ""
@@ -62,6 +63,11 @@ class Intent:
     bound: Bound | None = None
     day_class: str = ""
     reference: Reference | None = None
+    months: MonthSelection | None = None
+
+    @property
+    def reason_label(self) -> str:
+        return self.reason if isinstance(self.reason, str) else "或".join(self.reason)
 
     @property
     def scope(self) -> str:
@@ -79,7 +85,7 @@ class Intent:
                     self.cohort,
                     self.day_class,
                     self.bound.label if self.bound else "",
-                    self.reason,
+                    self.reason_label,
                     self.ticket_type,
                     "按工单创建日" if self.ticket_date else "",
                     self.refund_kind,
@@ -246,6 +252,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         raise Clarify("数仓只记录工单解决时长，无法计算首次响应时间。")
     q, equal_days = previous_days(q)
     q, target = take_reference(q)
+    q, months = take_months(q)
     if target and equal_days:
         raise Clarify("指定基期与前一等长区间不能同时使用。")
     q, cohort = customer_scope(q)
@@ -254,10 +261,19 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     q = re.sub(r"(?:扣除|扣掉|减去)(?:全额|全款)退款(?:订单|单)?后?", "剔除全额退款单", q)
     reason = refund_reason(q)
     ticket_type, ticket_date = ticket_filter(q)
-    metric_text = q.replace(reason, "") if reason else q
+    reason_text = reason if isinstance(reason, str) else "或".join(reason)
+    if reason_text:
+        q = q.replace("或者", "或")
+    metric_text = q.replace(reason_text, "") if reason_text else q
     if ticket_type:
         metric_text = metric_text.replace(ticket_type, "")
     metric = refine_measure(metric_text, _select_metric(metric_text, matches))
+    if (
+        reason
+        and re.search(r"(?:退[款货]的?)?(?:订单|单据)(?:总数|数量|数|量)|退[款货]单量", metric_text)
+        and not re.search(r"金额|退款额|实付|gmv|占比|率|比例", metric_text)
+    ):
+        metric = "full_refunds" if "全额退款" in metric_text else "refund_orders"
     if bound:
         if bound.field == "退款金额" and metric == "order_count":
             metric = "refund_orders"
@@ -330,7 +346,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if category:
         view = re.sub(category + r"(?:品类|类目|类)?", "", view)
     if reason:
-        view = re.sub(r"退款原因(?:为|是)?" + reason, "", view)
+        view = re.sub(r"退款原因(?:为|是)?" + reason_text, "", view)
     if ticket_type:
         view = re.sub(r"工单(?:类型|类别)(?:为|是)?" + ticket_type, "", view)
     dimensions = [name for name, pattern in _DIMENSIONS.items() if re.search(pattern, view)]
@@ -420,6 +436,10 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if attr and not has_window:
         q += "2025q4"
     start, end, period = _window(filter_window_text(measurement_text(q)), metric)
+    if months:
+        if attr or comparison or cohort or dimension in {"季度", "年份"}:
+            raise Clarify("多月筛选仅支持本年单次统计或分月查看，不能与其他基期或客群定义混用。")
+        period = months.label(start, end)
     reference = None
     if target:
         requested = "同比" if "同比" in q or "去年同期" in q else "环比" if "环比" in q else ""
@@ -477,4 +497,5 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         bound=bound,
         day_class=day_class,
         reference=reference,
+        months=months,
     )

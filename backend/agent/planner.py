@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from datetime import date
 
 from backend.agent.comparison import aligned_sql
-from backend.agent.filters import BATCHES, REASONS, TICKET_TYPES
+from backend.agent.filters import BATCHES, TICKET_TYPES, reason_condition, reason_values
 from backend.agent.intent import Clarify, Intent
+from backend.agent.month_selection import MonthSelection
 from backend.agent.predicates import Bound
 from backend.warehouse.generator import CHANNELS, PRODUCTS, REGIONS
 
@@ -120,6 +121,17 @@ def required_tables(i: Intent) -> list[str]:
 
 
 def _validate(i: Intent):
+    if i.months is not None:
+        if (
+            type(i.months) is not MonthSelection
+            or i.attribution
+            or i.comparison
+            or i.cohort
+            or i.dimension in {"季度", "年份"}
+            or i.metric in CAMPAIGNS | {"retention", "high_value"}
+        ):
+            raise Clarify("此指标需要完整且连续的时间窗口，请移除月份筛选。")
+        i.months.chosen(i.start, i.end)
     if i.bound is not None:
         if type(i.bound) is not Bound or i.attribution or i.cohort:
             raise Clarify("自定义阈值只支持单一计数查询。")
@@ -139,7 +151,6 @@ def _validate(i: Intent):
         (i.category, tuple(row[2] for row in PRODUCTS)),
         (i.sku, tuple(row[0] for row in PRODUCTS)),
         (i.batch, BATCHES),
-        (i.reason, REASONS),
         (i.ticket_type, TICKET_TYPES),
     ):
         if value and value not in allowed:
@@ -186,8 +197,10 @@ def _validate(i: Intent):
         raise Clarify(
             "客户群按本期整体确定，支持查看实付、有效或净 GMV、客单价和订单数，暂不叠加商品筛选和跨期比较。"
         )
-    if i.reason and i.metric not in {"refund_amount", "refund_orders", "full_refunds"}:
-        raise Clarify("按原因筛选仅支持退款金额和退款单量。")
+    if i.reason != "":
+        reason_values(i.reason)
+        if i.metric not in {"refund_amount", "refund_orders", "full_refunds"}:
+            raise Clarify("按原因筛选仅支持退款金额和退款单量。")
     if type(i.ticket_date) is not bool or (
         (i.ticket_type or i.ticket_date) and i.metric not in TICKETS - {"ticket_rate"}
     ):
@@ -224,6 +237,8 @@ def _dimension(i: Intent, day: str, owner: str) -> str:
 
 def _filters(i: Intent, day: str, owner: str, linked: bool) -> list[str]:
     where = [f"{day} BETWEEN '{i.start}' AND '{i.end}'"]
+    if i.months is not None:
+        where.append(i.months.predicate(i.start, i.end, day))
     if i.day_class:
         included = "IN" if i.day_class == "周六日" else "NOT IN"
         where.append(f"STRFTIME('%w', {day}) {included} ('0', '6')")
@@ -271,7 +286,7 @@ def _filters(i: Intent, day: str, owner: str, linked: bool) -> list[str]:
         if i.exclusive:
             where.append(f"NOT EXISTS ({matching} AND NOT ({selector}))")
     if i.reason:
-        where.append(f"r.reason = '{i.reason}'")
+        where.append(reason_condition(i.reason))
     if i.ticket_type:
         where.append(f"t.category = '{i.ticket_type}'")
     return where

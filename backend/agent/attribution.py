@@ -110,6 +110,7 @@ def _scope(intent: Intent) -> str:
             intent.cohort,
             intent.exclusive,
             intent.day_class,
+            intent.months,
             intent.bound,
         )
     ):

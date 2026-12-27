@@ -25,7 +25,7 @@ def analyze(intent: Intent | None, rows: list[Row], drills: list[Drill]) -> Anal
         if intent.refund_kind:
             result.caveat += f"仅包含已结算的{intent.refund_kind}。"
         if intent.reason:
-            result.caveat += f"只统计退款原因记为「{intent.reason}」的订单。"
+            result.caveat += f"只统计退款原因记为「{intent.reason_label}」的订单。"
         if intent.ticket_date:
             result.caveat += "按工单创建日归集，关联订单可能在更早的日期下单。"
         if intent.ticket_type:

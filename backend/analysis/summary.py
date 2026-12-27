@@ -97,6 +97,9 @@ def _partial_periods(i: Intent, group: str) -> set[str]:
 def _observation(i: Intent, result: Analysis) -> Analysis:
     """Surface censoring in the visible summary as well as the detail view."""
     end = date.fromisoformat(i.end)
+    if i.months:
+        month = i.months.chosen(i.start, i.end)[-1]
+        end = date(end.year, month, monthrange(end.year, month)[1])
     if i.metric == "retention":
         if end > LAST_COHORT:
             result.summary += f"注册批次截至 {LAST_COHORT}。"

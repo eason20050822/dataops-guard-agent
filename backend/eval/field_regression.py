@@ -91,6 +91,13 @@ def normalize(number: int, run: Run) -> Rows:
         before, now = (row[key] for row in run.rows)
         change = next((m.delta for m in run.analysis.indicators if m.label == key), None)
         return [[before, now, change]]
+    # The flat reader uses month numbers. Only translate canonical labels of
+    # the requested year with the expected columns; do not discard a wrong year.
+    if number == 56 and all(
+        list(row) == ["月份", "净GMV"] and row["月份"] in {f"2025-{m:02d}" for m in range(1, 13)}
+        for row in run.rows
+    ):
+        return [[int(month[5:]), amount] for month, amount in rows]
     # The name of the one explicitly requested reason may be retained as a label.
     if number == 20 and len(rows) == 1 and len(rows[0]) == 2 and rows[0][0] == "质量问题":
         return [[rows[0][1]]]
@@ -328,7 +335,7 @@ def render(cases: list[Case]) -> str:
             "",
             "1. [执行脚本](../backend/eval/field_regression.py) 在临时目录创建种子为 42 的 SQLite 数仓，使用本地引擎并关闭记忆。Agent 只接收问题原文。运行编号、耗时和审计时间不进入对账结果。",
             "2. [独立参考实现](../backend/eval/field_reference.py) 从只读快照分别取出订单、商品行和流量，用 Python 的时间窗口、集合与整数分金额完成对账。工单和退款默认按下单日归集，题目指定创建或结算日期时切换日期列。逐日结果只列有记录的日期。",
-            "3. 普通分组逐行核对数值、组键和重复次数，排名题与跨期序列还要核对顺序。金额和客单价比较相对变化率，比例指标比较已展示的两位小数之差，单位为百分点。单项环比取前后两期指标和实际变化率。第 20 题允许保留唯一的退款原因标签。",
+            "3. 普通分组逐行核对数值、组键和重复次数，排名题与跨期序列还要核对顺序。金额和客单价比较相对变化率，比例指标比较已展示的两位小数之差，单位为百分点。单项环比取前后两期指标和实际变化率。第 20 题允许保留唯一的退款原因标签。第 56 题仅将 2025 年的标准年月标签转换为独立计算所用的月序号，年份和列名不符时不转换。",
             "4. 判定沿用首轮规则，核对结果值和结果结构。无法单凭数值吻合证明 SQL 语义在所有数据上都正确。澄清需无结果行。运行失败、审计不符或结果截断时脚本会报错，避免把失败混入澄清。",
             "",
             *_report_cases(cases),

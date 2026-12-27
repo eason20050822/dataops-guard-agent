@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from backend.agent.filters import reason_condition
 from backend.agent.intent import Clarify, Intent, parse_intent
 from backend.agent.planner import ITEMS, Context, required_tables
 from backend.models import Experience, Match
@@ -124,6 +125,8 @@ def ground(
             comparison = ">=" if intent.refund_kind == "全额退款" else "<"
             prompt += f"仅统计 {intent.refund_kind}，要求 refunds.amount {comparison} orders.paid_amount。"
     if variant == "full" and intent:
+        if intent.months:
+            prompt += f"\n日期范围仅包括 {intent.period}，不要补齐未选择的月份。"
         if intent.bound:
             prompt += f"\n逐行筛选 {intent.bound.label}，再统计匹配记录数。"
         if intent.day_class:
@@ -141,7 +144,7 @@ def ground(
                 if intent.exclusive:
                     prompt += "还须用 NOT EXISTS 排除含其他明细的订单。"
         if intent.reason:
-            prompt += f"\n退款原因限定为 refunds.reason = '{intent.reason}'。"
+            prompt += f"\n退款原因限定为 {reason_condition(intent.reason, prompt=True)}。"
         if intent.ticket_type:
             prompt += f"\n工单限定为 support_tickets.category = '{intent.ticket_type}'。"
         if intent.ticket_date:
