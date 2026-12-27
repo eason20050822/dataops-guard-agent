@@ -11,6 +11,10 @@ class Clarify(ValueError):
     """Ask for a narrower scope instead of supplying an unrelated answer."""
 
 
+class ChoiceRequired(Clarify):
+    """An explicit population choice is required even with an external model."""
+
+
 _AMOUNT = r"(?:实付(?:金额)?|支付(?:金额)?|成交额|销售额|gmv|订单金额|消费金额|实收金额)"
 _REFUND_RATE = r"(?:退款|退货|退单)(?:单|订单)?(?:率|比例|占比)"
 _MONEY_SHARE = re.compile(
@@ -47,8 +51,10 @@ def refine_measure(q: str, base: str) -> str:
         and re.search(r"用户|客户|人数|买家|顾客", q)
     ):
         return "high_value"
-    if re.search(r"未(?:曾)?全额退|没有全额退|并非全额退|非全额退|未部分退", q):
-        raise Clarify("未全额退款可能含未退款单。请用有效订单数，或单独查询部分退款单数。")
+    if "未部分退" in q:
+        raise Clarify("请明确要保留未退款、全额退款还是部分退款的订单。")
+    if re.search(r"未(?:曾)?全额退|没有全额退|并非全额退|非全额退", q):
+        raise ChoiceRequired("未全额退款可能包含未退款单。请选择是否只统计已经发生部分退款的订单。")
     if _MONEY_SHARE.search(q):
         if re.search(r"全额|部分|按(?:支付)?订单数|按单[量数]|按笔数", q):
             raise Clarify("请选订单退款率或金额退款率，暂不支持混合分母。")

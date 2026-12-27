@@ -52,6 +52,13 @@ FOLLOW_UPS = [
 ]
 
 
+CLARIFICATIONS = [
+    ("C01", "首单用户的范围", "2025 年华东首单用户的平均客单价"),
+    ("C02", "非全额退款的范围", "2025 年 12 月华北非全额退款订单的实付额"),
+    ("C03", "物流原因的范围", "2025 年 Q4 华东仅看物流导致的退款金额"),
+]
+
+
 def record(root: Path) -> dict:
     engine = Agent(Settings(root), LLMClient(mode="local"))
     metrics = [m.model_dump() for m in metric_directory()]
@@ -66,6 +73,30 @@ def record(root: Path) -> dict:
         destination.append(
             {"id": key, "title": title, "question": question, "run": output.model_dump()}
         )
+    for key, title, question in CLARIFICATIONS:
+        unresolved = engine.ask(question, memory=False)
+        if (
+            unresolved.status != "clarify"
+            or len(unresolved.alternatives) != 2
+            or unresolved.sql
+            or unresolved.rows
+        ):
+            raise ValueError(f"Ambiguity was not preserved for {key}")
+        library.append(
+            {"id": key, "title": title, "question": question, "run": unresolved.model_dump()}
+        )
+        for suffix, variant in zip(("A", "B"), unresolved.alternatives, strict=True):
+            answered = engine.ask(variant.question, memory=False)
+            if answered.status != "completed" or not answered.rows or answered.memories:
+                raise ValueError(f"Missing follow-up {key}{suffix}")
+            library.append(
+                {
+                    "id": key + suffix,
+                    "title": variant.label,
+                    "question": variant.question,
+                    "run": answered.model_dump(),
+                }
+            )
     for case in cases:
         if case["category"] == "security":
             output = engine.ask(case["question"], memory=False)

@@ -36,6 +36,17 @@ def analyze(intent: Intent | None, rows: list[Row], drills: list[Drill]) -> Anal
             result.caveat += f"按每条记录的{intent.bound.label}筛选，再计数。"
         if intent.day_class:
             result.caveat += f"按自然星期筛选{intent.day_class}，不考虑节假日调休。"
+        if intent.cohort in {"仓内首笔支付订单", "本期首购买家"}:
+            result.caveat += (
+                "首购以 2024-01-01 起仓内已支付记录为准，更早历史不可见。同日按订单编号排序。"
+            )
+            result.caveat += (
+                "每人只计首笔。"
+                if intent.cohort == "仓内首笔支付订单"
+                else "统计首购客户在本期的全部支付订单。"
+            )
+        if intent.cohort == "部分退款订单":
+            result.caveat += "仅含已发生部分退款的订单，未退款和全额退款的订单均不计入。实付使用退款前的整单金额。"
         if intent.cohort == "本期注册客户":
             result.caveat += "仅含本期注册且本期有支付的客户，按支付订单统计。"
         if intent.cohort == "本期复购买家":

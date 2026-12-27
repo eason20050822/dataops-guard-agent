@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from backend.agent.qualifiers import Clarify
+from backend.agent.qualifiers import ChoiceRequired, Clarify
 from backend.warehouse.generator import END, PRODUCTS, START
 
 # Closed vocabularies from the synthetic fact generator. The compiler checks them
@@ -106,6 +106,10 @@ def refund_reason(q: str) -> str | tuple[str, ...]:
         q,
     ):
         matches.discard("履约延迟")
+    if not matches and re.search(r"物流(?:问题|原因)?(?:导致|引起|造成)的?(?:退款|退货)", q):
+        raise ChoiceRequired(
+            "退款原因中没有「物流」。可以只看登记为「履约延迟」的退款，或按原因分组核对。"
+        )
     if not matches and re.search(
         r"(?:物流|配送|快递|发货|质量|价格|尺寸|缺货|包装|服务|库存|送达)(?:问题|原因)?(?:导致|引起|造成)(?:的|了)?(?:退款|退货)"
         r"|(?:退款原因|退货原因|退款理由)(?:为|是|=)(?!什么|哪(?:[些种个]|几[种类])|啥)|因(?!为|[，。？,?])[^，。？,?]{2,8}(?:导致|引起|的)退款",
@@ -132,10 +136,25 @@ _PURCHASE_MEASURE = re.compile(
 
 def customer_scope(q: str) -> tuple[str, str]:
     """Separate an explicitly defined population from the metric it contributes."""
+    populations = {
+        "每位买家的仓内首笔支付订单": "仓内首笔支付订单",
+        "本期首购买家的全部支付订单": "本期首购买家",
+        "仅部分退款订单": "部分退款订单",
+    }
+    for phrase, cohort in populations.items():
+        if phrase in q:
+            remaining = q.replace(phrase, "", 1)
+            if (
+                any(other in remaining for other in populations)
+                or _NAMED_COHORT.search(remaining)
+                or re.search(r"首单|首购|首次购买|历[史来]|曾经|累计至今|所有年度|往年", remaining)
+            ):
+                raise Clarify("请一次选择一个订单群体。")
+            return remaining, cohort
     if not _PURCHASE_MEASURE.search(q):
         return q, ""
     if re.search(r"首单(?:用户|买家|客户)|首购(?:用户|买家|客户)|首次购买的?(?:用户|客户)", q):
-        raise Clarify("请区分仅统计每人第一笔订单，还是统计首购用户的全部订单。")
+        raise ChoiceRequired("请区分仅统计每人第一笔订单，还是统计首购用户的全部订单。")
     cohorts = _NAMED_COHORT.findall(q)
     if not cohorts:
         return q, ""

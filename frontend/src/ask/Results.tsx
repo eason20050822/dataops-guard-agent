@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { type Ref, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -281,6 +281,8 @@ export default function Results({
   metrics,
   memoryEnabled,
   onRerun,
+  onChoose,
+  resultHeading,
   onFeedback,
   notify,
   onConfirm,
@@ -291,6 +293,8 @@ export default function Results({
   metrics: Metric[]
   memoryEnabled: boolean
   onRerun: () => void
+  onChoose: (question: string) => void
+  resultHeading: Ref<HTMLHeadingElement>
   onFeedback: FeedbackFn
   notify: (message: string) => void
   onConfirm: () => void
@@ -364,7 +368,9 @@ export default function Results({
         <>
           <div className="result-summary">
             <div className="result-title">
-              <h2>{run.drills.length ? '归因分析' : '查询结果'}</h2>
+              <h2 tabIndex={-1} ref={resultHeading}>
+                {run.drills.length ? '归因分析' : '查询结果'}
+              </h2>
               {run.period && <span className="scope-tag">{run.period}</span>}
               <span className="run-details">
                 <ShieldCheck size={14} />
@@ -403,7 +409,7 @@ export default function Results({
             <ArrowUpDown />
           )}
           <div>
-            <h2>
+            <h2 tabIndex={-1} ref={resultHeading}>
               {
                 {
                   pending: '待确认查询',
@@ -422,6 +428,27 @@ export default function Results({
             </button>
           )}
           {run.status === 'clarify' && source === 'live' && review}
+          {run.status === 'clarify' && run.alternatives?.length ? (
+            <div role="group" aria-label="选择业务口径" className="scope-options">
+              {run.alternatives.map((variant) => (
+                <button
+                  key={variant.question}
+                  type="button"
+                  onClick={() => onChoose(variant.question)}
+                >
+                  <strong>
+                    {variant.label} <ChevronRight size={15} />
+                  </strong>
+                  <span>{variant.question}</span>
+                </button>
+              ))}
+              <small>
+                {source === 'live'
+                  ? '选择后按当前运行设置重新问数，保留原问题的时间和地区。'
+                  : '选择后可查看该口径在演示数仓中的实跑记录。'}
+              </small>
+            </div>
+          ) : null}
         </section>
       )}
       {justBound ? (

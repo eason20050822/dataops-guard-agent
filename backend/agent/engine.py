@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from backend.agent.attribution import attribution_queries, trend_query
 from backend.agent.audit import AuditLog
+from backend.agent.clarification import alternatives
 from backend.agent.grounding import Grounding, ground
 from backend.agent.healing import (
     ExecutionFailed,
@@ -19,6 +20,7 @@ from backend.agent.healing import (
 )
 from backend.agent.intent import SUPPORTED_METRICS, Clarify, Intent
 from backend.agent.planner import compile_sql
+from backend.agent.qualifiers import ChoiceRequired
 from backend.agent.session import Receipt, Receipts
 from backend.config import Settings
 from backend.guardrails import GuardViolation, check_prompt, execute_readonly, guard_sql
@@ -400,6 +402,8 @@ class Agent:
                 str(exc),
             )
         elif isinstance(exc, Clarify):
+            if isinstance(exc, ChoiceRequired):
+                result.alternatives = alternatives(result.question)
             status, decision, layer, code, message = (
                 "clarify",
                 "clarify",

@@ -107,7 +107,7 @@ def required_tables(i: Intent) -> list[str]:
     if m == "new_users":
         return ["users"]
     result = ["orders", "users"]
-    if i.attribution or m in REFUNDS or i.cohort == "本期复购买家":
+    if i.attribution or m in REFUNDS or i.cohort in {"本期复购买家", "部分退款订单"}:
         result.append("refunds")
     needs_batch = i.attribution and m != "order_count"
     if needs_batch or m in ITEMS or i.sku or i.batch or i.category:
@@ -191,8 +191,22 @@ def _validate(i: Intent):
         i.exclusive and (not has_lines or i.metric not in ORDER_LINE_SCOPES)
     ):
         raise Clarify("仅含指定商品按整单统计，请指定商品和一个订单指标。")
-    if i.cohort not in {"", "本期注册客户", "本期复购买家"}:
-        raise Clarify("请使用本期注册客户或本期复购买家。")
+    if i.cohort not in {
+        "",
+        "本期注册客户",
+        "本期复购买家",
+        "仓内首笔支付订单",
+        "本期首购买家",
+        "部分退款订单",
+    }:
+        raise Clarify("请选择已定义的订单或客户群体。")
+    if i.cohort in {"仓内首笔支付订单", "本期首购买家", "部分退款订单"} and i.metric not in {
+        "paid_gmv",
+        "order_count",
+        "aov",
+        "net_gmv",
+    }:
+        raise Clarify("该群体支持支付订单数、客单价、实付和净 GMV。")
     if i.cohort and (
         i.metric
         not in {
@@ -264,6 +278,20 @@ def _filters(i: Intent, day: str, owner: str, linked: bool) -> list[str]:
         where.append(f"{owner}.region = '{i.region}'")
     if i.channel:
         where.append(f"{owner}.channel = '{i.channel}'")
+    if i.cohort == "部分退款订单":
+        where.append("r.amount > 0 AND r.amount < o.paid_amount")
+    if i.cohort in {"仓内首笔支付订单", "本期首购买家"}:
+        # Do not restrict the predecessor lookup to this period. A same-day
+        # tie is resolved by order_id, including orders subsequently refunded.
+        cutoff = (
+            "(b.order_date < o.order_date OR (b.order_date = o.order_date AND b.order_id < o.order_id))"
+            if i.cohort == "仓内首笔支付订单"
+            else f"b.order_date < '{i.start}'"
+        )
+        where.append(
+            "NOT EXISTS (SELECT 1 FROM orders b WHERE b.user_id = o.user_id "
+            f"AND b.status='paid' AND {cutoff})"
+        )
     if i.cohort == "本期注册客户":
         where.append(f"u.signup_date BETWEEN '{i.start}' AND '{i.end}'")
     if i.cohort == "本期复购买家":
@@ -470,7 +498,7 @@ def _single(i: Intent, context: Context) -> str:
     where = _filters(i, day, owner, context.linked)
     if day in {"o.order_date", "r.refund_date", "t.created_at"} and m != "cancel_rate":
         where.append("o.status = 'paid'")
-    if m in REFUNDS:
+    if m in REFUNDS or i.cohort == "部分退款订单":
         source += " LEFT JOIN refunds r ON r.order_id = o.order_id"
         if i.refund_kind:
             where.append(

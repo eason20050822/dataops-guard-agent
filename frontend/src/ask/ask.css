@@ -524,6 +524,60 @@
   color: var(--muted);
   font-size: 13px;
 }
+.scope-options {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  padding-top: 4px;
+}
+.scope-options button {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: grid;
+  align-content: start;
+  text-align: left;
+  gap: 6px;
+  line-height: 1.6;
+}
+.scope-options button:hover,
+.scope-options button:focus-visible {
+  border-color: var(--accent);
+}
+.scope-options button strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 620;
+}
+.scope-options button strong svg {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.scope-options button span {
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.scope-options small {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+@media (max-width: 720px) {
+  .scope-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scope-options button {
+    padding: 11px 12px;
+  }
+}
 .active-query {
   padding: 24px;
   margin-top: 10px;

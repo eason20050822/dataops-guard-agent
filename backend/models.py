@@ -168,6 +168,11 @@ class Analysis(Contract):
     peer: BatchComparison | None = None
 
 
+class Alternative(Contract):
+    label: str
+    question: str
+
+
 class Run(Contract):
     id: str
     question: str
@@ -185,6 +190,9 @@ class Run(Contract):
     analysis: Analysis = Field(default_factory=Analysis)
     audit: Audit | None = None
     message: str = ""
+    alternatives: list[Alternative] = Field(
+        default_factory=list, exclude_if=lambda values: not values
+    )
     prompt_tokens: int = 0
     full_tokens: int = 0
     elapsed_ms: float = 0

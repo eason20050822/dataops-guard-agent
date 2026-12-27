@@ -175,6 +175,7 @@ export interface Run {
   analysis: Analysis
   audit: Audit | null
   message: string
+  alternatives?: { label: string; question: string }[]
   prompt_tokens: number
   full_tokens: number
   elapsed_ms: number

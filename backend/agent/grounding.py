@@ -7,6 +7,7 @@ from typing import Literal
 from backend.agent.filters import reason_condition
 from backend.agent.intent import Clarify, Intent, parse_intent
 from backend.agent.planner import ITEMS, Context, required_tables
+from backend.agent.qualifiers import ChoiceRequired
 from backend.models import Experience, Match
 from backend.semantic_layer.catalog import by_id, retrieve
 from backend.semantic_layer.schema import linked_tables, prompt_schema
@@ -59,6 +60,10 @@ def _rules(i: Intent | None, hits: list[Match]) -> list[Match]:
         keys.append("order_grain")
     elif i.metric in {"campaign_roi", "campaign_spend"}:
         keys.append("channel_scope")
+    if i.cohort == "部分退款订单":
+        keys.append("refund_cohort")
+    if i.cohort in {"仓内首笔支付订单", "本期首购买家"}:
+        keys.append("time_window")
     if i.cohort == "本期复购买家":
         keys.extend(["repeat_rate", "valid_orders"])
     elif i.cohort == "本期注册客户":
@@ -108,6 +113,8 @@ def ground(
     hits = retrieve(question, k=12) if variant == "full" else []
     try:
         intent = parse_intent(question, hits)
+    except ChoiceRequired:
+        raise
     except Clarify:
         if not allow_unknown:
             raise
@@ -139,6 +146,16 @@ def ground(
             prompt += f"\n逐行筛选 {intent.bound.label}，再统计匹配记录数。"
         if intent.day_class:
             prompt += f"\n仅统计 {intent.day_class}，按自然星期筛选，不调整节假日。"
+        if intent.cohort == "仓内首笔支付订单":
+            prompt += (
+                "\n先按用户在整个快照内按下单日和订单编号确定最早的一笔已支付订单，再按统计期筛选。"
+            )
+        if intent.cohort == "本期首购买家":
+            prompt += "\n在整个快照内找首次支付在统计期内的买家，统计其本期全部支付订单。"
+        if intent.cohort == "部分退款订单":
+            prompt += (
+                "\n只统计 0 < refunds.amount < orders.paid_amount 的订单，实付取整单原始金额。"
+            )
         if intent.cohort == "本期注册客户":
             prompt += "\n限定 users.signup_date 与 orders.order_date 都在本期。"
         if intent.cohort == "本期复购买家":

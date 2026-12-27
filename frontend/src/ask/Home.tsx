@@ -102,6 +102,8 @@ export default function Home({
   const [execution, setExecution] = useState('')
   const abort = useRef<AbortController | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const afterChoice = useRef(false)
+  const resultHeading = useRef<HTMLHeadingElement>(null)
   const started = useRef<string | null>(null)
   const all = useMemo(() => [...data.examples, ...more], [data, more])
   const active = normalizeQuestion(run?.question ?? '')
@@ -156,6 +158,11 @@ export default function Home({
     else if (!demo) void submit(first.question)
   }, [launch, demo, submit, first.question])
   useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => {
+    if (!afterChoice.current || busy) return
+    afterChoice.current = false
+    if (document.activeElement === document.body) (resultHeading.current ?? input.current)?.focus()
+  }, [busy, run])
   useEffect(() => {
     const el = input.current
     if (!el) return
@@ -396,6 +403,11 @@ export default function Home({
           metrics={data.metrics}
           memoryEnabled={memory}
           onRerun={() => submit(run.question)}
+          resultHeading={resultHeading}
+          onChoose={(q) => {
+            afterChoice.current = true
+            void submit(q)
+          }}
           onFeedback={onFeedback}
           notify={notify}
           confirming={confirming}

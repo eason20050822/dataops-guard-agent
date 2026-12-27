@@ -104,7 +104,11 @@ def _observation(i: Intent, result: Analysis) -> Analysis:
         if end > LAST_COHORT:
             result.summary += f"注册批次截至 {LAST_COHORT}。"
         result.caveat += "只统计有完整次月观察期的注册批次。"
-    elif i.metric in REFUNDS and not i.settlement and end > END - _REFUND_LAG:
+    elif (
+        (i.metric in REFUNDS or i.cohort == "部分退款订单")
+        and not i.settlement
+        and end > END - _REFUND_LAG
+    ):
         result.summary += f"退款仅计至 {END}。"
         result.caveat += "按下单日归集已结算退款，末期订单仍可能发生退款。"
     elif i.metric in {"shipping_delay", "avg_delivery"} and end > END - _DELIVERY_LAG:
