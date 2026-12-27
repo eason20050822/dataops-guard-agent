@@ -171,6 +171,15 @@ function MetricCard({ item }: { item: Match }) {
             <span>
               余弦相似度 <b>{item.cosine.toFixed(3)}</b>
             </span>
+            <span>
+              RRF <b>{item.rrf.toFixed(4)}</b>
+            </span>
+            <span>
+              别名加分 <b>{item.phrase_bonus.toFixed(4)}</b>
+            </span>
+            <span>
+              对象与单位加分 <b>{item.facet_bonus.toFixed(4)}</b>
+            </span>
           </>
         ) : (
           <span>按口径关系补充，未返回排序分</span>
@@ -185,7 +194,9 @@ function Metrics({ run }: { run: Run }) {
   return (
     <>
       <div className="proof-context">
-        <span>召回分用于排序，由关键词与向量检索融合后结合别名命中计算。</span>
+        <span>
+          召回分为 RRF、别名和对象与单位三项之和，仅用于排序。BM25 与余弦相似度分别决定两路排名。
+        </span>
         {run.full_tokens > 0 && (
           <span>
             上下文估算 <b>{run.prompt_tokens}</b> tokens · 全表参考 <b>{run.full_tokens}</b>

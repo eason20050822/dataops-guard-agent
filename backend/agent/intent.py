@@ -7,6 +7,7 @@ from datetime import date
 from backend.agent.calendar_window import WindowError, parse_window
 from backend.models import Match
 from backend.semantic_layer.catalog import literal_metrics
+from backend.semantic_layer.facets import measurement_text
 from backend.semantic_layer.search import normalize
 from backend.warehouse.generator import CHANNELS, PRODUCTS, REGIONS
 
@@ -96,9 +97,9 @@ _PATTERNS = {
     "aov": r"客单价|平均订单金额|单均实付|订单均价",
     "buyers": r"买家数|购买人数|下单人数|付费(?:用户|客户|人数)|支付(?:用户|人数|买家)|成交人数",
     "cancel_rate": r"取消率",
-    "order_count": r"订单量|订单数|下单量|支付单量|支付笔数|多少(?:笔|单|个)?(?:支付|已支付)?订单|订单有多少",
+    "order_count": r"订单量|订单数|下单量|支付单量|支付笔数|多少(?:笔|单|个)?(?:支付|已支付)?订单(?!实付|金额|收入|款)|订单有多少",
     "item_gmv": r"商品销售额|商品成交额|单品销售额",
-    "paid_gmv": r"gmv|成交额|实付|销售额|支付金额|支付总额|营收|交易额|订单总额|营业额",
+    "paid_gmv": r"gmv|成交额|实付|实收金额|付款收入|销售额|支付金额|支付总额|营收|交易额|订单总额|营业额",
 }
 SUPPORTED_METRICS = frozenset(_PATTERNS)
 
@@ -126,6 +127,7 @@ def _window(q: str, metric: str) -> tuple[str, str, str]:
 
 
 def _select_metric(q: str, matches: list[Match] | None) -> str:
+    q = measurement_text(q)
     fallback = next((m for m, pattern in _PATTERNS.items() if re.search(pattern, q)), "")
     if not matches:
         return fallback
@@ -194,7 +196,7 @@ def _rank(q: str) -> tuple[int, bool]:
 
 def _check_scope(q: str, metric: str) -> None:
     if re.search(
-        r"城市|各市|省份|各省|[东西南北]京|上海|深圳|杭州|广州|成都|武汉|重庆|江苏|浙江|广东|华中|东北|西南|西北",
+        r"城市|各市|省份|各省|[东西南北]京|上海|深圳|杭州|广州|成都|武汉|重庆|江苏|浙江|广东|华中|华西|东北|西南|西北",
         q,
     ):
         raise Clarify("用户只记录华东、华南、华北、西部四个区域，无法按省市查询。")
@@ -307,7 +309,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         raise Clarify("请指定按月或按季度查看同比、环比趋势。")
     if attr and not re.search(r"20\d\d|q\d|季|月|天|日|周|星期|今年|去年|半年|二〇|二零", q):
         q += "2025q4"
-    start, end, period = _window(q, metric)
+    start, end, period = _window(measurement_text(q), metric)
     limit, ascending = _rank(q)
     if (
         dimension == "日期"

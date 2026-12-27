@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from backend.models import Match, Metric
+from backend.semantic_layer.facets import facet_scores, measurement_text
 from backend.semantic_layer.search import Hit, HybridIndex, normalize
 from backend.warehouse import TABLES
 
@@ -84,7 +85,7 @@ def _literal_lengths(query: str, patterns: dict[str, re.Pattern[str]]) -> dict[s
 
 def literal_metrics(question: str) -> dict[str, int]:
     """Map each explicit, non-nested business term to its longest matched length."""
-    return _literal_lengths(_compact(question), _load()[2])
+    return _literal_lengths(measurement_text(_compact(question)), _load()[2])
 
 
 @lru_cache(maxsize=1)
@@ -101,38 +102,58 @@ def overlaps_metric(term: str) -> bool:
 
 
 def retrieve(question: str, k: int = 4) -> list[Match]:
-    """Rerank BM25/cosine RRF with explicit aliases and return auditable scores.
+    """Fuse lexical, sparse-vector, phrase and business-grain evidence.
 
-    RRF with two channels and rank offset 60 is at most 2/61. A literal metric
-    receives 0.04 plus a bounded length bonus. Auxiliary rules receive a smaller
-    bonus so "净 GMV 为什么下滑" surfaces the measure before the analysis protocol.
-    Scores are for ranking, not probabilities.
+    The two-list RRF score has a maximum of 2/61. Short topic nouns receive
+    less weight than specific compound phrases. Exact glossary lookups retain
+    priority. Scores describe ranking signals, never calibrated probabilities.
     """
     if k <= 0 or not question.strip():
         return []
     items, index, patterns = _load()
     hits = {hit.key: hit for hit in index.search(question, k=len(items))}
-    lengths = _literal_lengths(_compact(question), patterns)
+    compact = _compact(question)
+    lengths = _literal_lengths(measurement_text(compact), patterns)
+    facets = facet_scores(compact)
     code = normalize(question)
     if code in items:
         lengths[code] = len(code)
 
-    rankings: list[tuple[float, Hit]] = []
+    rankings: list[tuple[float, Hit, float, float]] = []
     for key, item in items.items():
         hit = hits.get(key, Hit(key, 0.0, 0.0, 0.0))
         # An isolated, shared Chinese character is weak evidence by itself.
-        if key not in lengths and not hit.bm25 and hit.cosine < 0.15:
+        if key not in lengths and key not in facets and not hit.bm25 and hit.cosine < 0.15:
             continue
-        score = hit.score
+        facet = facets.get(key, 0.0)
+        phrase = 0.0
         if key in lengths:
-            score += 0.02 if item.category == "分析规则" else 0.04
-            score += min(12, lengths[key]) * 0.001
+            length = lengths[key]
+            if length == len(compact):
+                phrase += 0.09
+            elif item.category == "分析规则":
+                phrase += 0.020
+            elif facets.get(key) == 0:
+                phrase += 0.005
+            else:
+                phrase += 0.009 if length <= 2 else 0.016 if length == 3 else 0.033
+            phrase += min(12, length) * 0.001
         if key == code:
-            score += 0.1
-        rankings.append((round(score, 7), hit))
+            phrase += 0.1
+        rankings.append(
+            (round(hit.score + facet + phrase, 7), hit, round(phrase, 7), round(facet, 7))
+        )
 
     rankings.sort(key=lambda pair: (-pair[0], -pair[1].cosine, pair[1].key))
     return [
-        Match(**items[hit.key].model_dump(), score=score, bm25=hit.bm25, cosine=hit.cosine)
-        for score, hit in rankings[:k]
+        Match(
+            **items[hit.key].model_dump(),
+            score=score,
+            bm25=hit.bm25,
+            cosine=hit.cosine,
+            rrf=hit.score,
+            phrase_bonus=phrase,
+            facet_bonus=facet,
+        )
+        for score, hit, phrase, facet in rankings[:k]
     ]

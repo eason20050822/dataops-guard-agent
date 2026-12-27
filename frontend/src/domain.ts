@@ -19,6 +19,9 @@ export interface Match extends Metric {
   score: number
   bm25: number
   cosine: number
+  rrf: number
+  phrase_bonus: number
+  facet_bonus: number
 }
 export interface Experience {
   id: string

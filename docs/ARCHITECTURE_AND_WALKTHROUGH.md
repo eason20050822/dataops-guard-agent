@@ -276,7 +276,7 @@ from backend.semantic_layer.catalog import retrieve
 
 q = "为什么 2025 Q4 华东净 GMV 环比下滑？"
 for hit in retrieve(q, k=5):
-    print(hit.id, hit.bm25, hit.cosine, hit.score)
+    print(hit.id, hit.rrf, hit.phrase_bonus, hit.facet_bonus, hit.score)
 bound = ground(q, [])
 print(bound.intent)
 print(bound.context.tables)
@@ -286,7 +286,7 @@ print([(m.id, m.score) for m in bound.evidence])
 依次读三处代码，区分「检索到了什么」和「最终用到了什么」。
 
 1. [`HybridIndex.search`](../backend/semantic_layer/search.py) 先规范全半角和大小写，再把中文连续片段切成相邻的二字、三字组合。BM25 对有区分度的字词给更高权重。第二路将字词和同义概念组成稀疏向量，用余弦相似度找近义表达，例如「物流」与「配送」。词表和权重都能在本地检查，没有下载神经网络嵌入模型。
-2. [`retrieve`](../backend/semantic_layer/catalog.py) 接收两路排序。RRF 将每一路正分命中的 `1 ÷ (60 + 名次)` 相加，再按显式别名加分。「净 GMV」的完整短语优先于其中的「GMV」。分数只用于排序。易错说明里常出现另一个指标的名称，因此它只在召回后展示。
+2. [`retrieve`](../backend/semantic_layer/catalog.py) 接收两路排序。RRF 将每一路正分命中的 `1 ÷ (60 + 名次)` 相加。完整别名会加分，「净 GMV」优先于其中的「GMV」。[`facet_scores`](../backend/semantic_layer/facets.py) 还会识别对象与单位。「工单」是对象，「平均解决耗时」表示要算时间，系统给解决时长加分，降低工单数的优先级。在问数页的口径卡片里可以核算 `score = rrf + phrase_bonus + facet_bonus`。分数只用于排序。易错说明里常出现另一个指标的名称，因此它只在召回后展示。
 3. [`ground` 和 `_rules`](../backend/agent/grounding.py) 最多取 12 个候选。[`parse_intent`](../backend/agent/intent.py) 把问题整理成指标、时间、地区、维度和比较方式。这道题最终绑定 `net_gmv`、`attribution`、`batch_attribution`、`refund_rate`。某条必需规则即使没进候选，也会按目录标识补齐并保留零分。本例中 `batch_attribution` 与 `refund_rate` 就来自显式补齐。
 
 ### 找到能连起来的表

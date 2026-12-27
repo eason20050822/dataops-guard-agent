@@ -65,6 +65,9 @@ class Match(Metric):
     score: float
     bm25: float
     cosine: float
+    rrf: float = 0
+    phrase_bonus: float = 0
+    facet_bonus: float = 0
 
 
 class Experience(Contract):

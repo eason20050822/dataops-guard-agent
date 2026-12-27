@@ -23,7 +23,7 @@ def _component(hits: list[Hit], field: str) -> list[str]:
 
 
 def _rankings(query: str, index: HybridIndex, size: int) -> dict[str, list[str]]:
-    # Neither the target metric nor any hand-written business rule is available here.
+    # Only the query goes to the catalog, never the label, planner or learned feedback.
     hits = index.search(query, k=size)
     return {
         "bm25": _component(hits, "bm25"),
