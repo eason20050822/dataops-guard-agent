@@ -8,6 +8,7 @@ from backend.agent.filters import BATCHES, TICKET_TYPES, reason_condition, reaso
 from backend.agent.intent import Clarify, Intent
 from backend.agent.month_selection import MonthSelection
 from backend.agent.predicates import Bound
+from backend.agent.segment_series import Series
 from backend.warehouse.generator import CHANNELS, PRODUCTS, REGIONS
 
 TRAFFIC = {"visits", "visitors", "conversion", "traffic_orders"}
@@ -121,6 +122,19 @@ def required_tables(i: Intent) -> list[str]:
 
 
 def _validate(i: Intent):
+    if i.series is not None:
+        if (
+            type(i.series) is not Series
+            or i.attribution
+            or i.comparison
+            or i.dimension not in TIME
+            or i.limit != 200
+            or i.metric not in EXPRESSIONS
+            or (i.series.axis == "区域" and i.region)
+            or (i.series.axis == "渠道" and i.channel)
+        ):
+            raise Clarify("该指标或分组不支持并排对照，请按时间分组查看单个基础指标。")
+        i.series.validate()
     if i.months is not None:
         if (
             type(i.months) is not MonthSelection
@@ -302,6 +316,16 @@ def _aggregate(
 ) -> str:
     count = alias.endswith(("数", "量", "人次")) and not alias.endswith("天数")
     metric = expression if count else f"ROUND({expression}, 2)"
+    if i.series is not None:
+        return i.series.query(
+            owner="d" if i.metric in TRAFFIC else "u",
+            period=dim,
+            axis=i.dimension,
+            measure=alias,
+            expression=metric,
+            source=source,
+            where=where,
+        )
     projection = f'{dim} AS "{i.dimension}", ' if dim else ""
     sql = f'SELECT {projection}{metric} AS "{alias}" FROM {source}'
     if where:

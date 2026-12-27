@@ -17,6 +17,7 @@ from backend.agent.filters import (
 from backend.agent.month_selection import MonthSelection, take_months
 from backend.agent.predicates import Bound, take_bound, take_day_class
 from backend.agent.qualifiers import Clarify, refine_measure, validate_scope
+from backend.agent.segment_series import Series, split_series
 from backend.models import Match
 from backend.semantic_layer.catalog import literal_metrics
 from backend.semantic_layer.facets import measurement_text
@@ -64,6 +65,7 @@ class Intent:
     day_class: str = ""
     reference: Reference | None = None
     months: MonthSelection | None = None
+    series: Series | None = None
 
     @property
     def reason_label(self) -> str:
@@ -76,6 +78,7 @@ class Intent:
                 None,
                 (
                     self.period,
+                    self.series.label if self.series else "",
                     self.region,
                     self.channel,
                     self.category,
@@ -305,10 +308,11 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     channel_text = re.sub("自然[月年日周季]", "", q)
     channels = [ch for ch in CHANNELS if ch in channel_text]
     categories = [c for c in ("数码", "家居", "美妆", "运动") if c in q]
-    if any(len(values) > 1 for values in (regions, channels, categories)):
-        raise Clarify("目前可筛选单个值，或按区域、渠道、品类展示全部分组。")
-    region = regions[0] if regions else ""
-    channel = channels[0] if channels else ""
+    if len(categories) > 1:
+        raise Clarify("目前可筛选单个品类，或按品类展示全部分组。")
+    series = split_series(q, regions, channels)
+    region = regions[0] if len(regions) == 1 else ""
+    channel = channels[0] if len(channels) == 1 else ""
     if (
         channel == "广告"
         and metric in ("campaign_roi", "campaign_spend")
@@ -338,7 +342,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         "satisfaction",
     }:
         raise Clarify("工单类型与创建日只适用于工单数、解决时长和满意度。")
-    view = q
+    view = series.without_members(q) if series else q
     if region:
         view = re.sub(region + r"(?:地区|区域|大区|区|地域)?", "", view)
     if channel:
@@ -402,6 +406,10 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         if "同比" in q or "去年同期" in q
         else ("环比" if "环比" in q or attr or explicit_previous else "")
     )
+    if series and (
+        attr or target or comparison or dimension not in {"日期", "月份", "季度", "年份"}
+    ):
+        raise Clarify("并排对照请明确按日、月、季或年展示，不同时混用归因和跨期基准。")
     if target and (metric not in EXPLAINABLE or dimension):
         raise Clarify("指定对照期支持单项订单指标，请移除额外分组。")
     attr = attr or bool(target) or (bool(comparison) and not dimension and metric in EXPLAINABLE)
@@ -498,4 +506,5 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         day_class=day_class,
         reference=reference,
         months=months,
+        series=series,
     )

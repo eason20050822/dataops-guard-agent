@@ -5,7 +5,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 
 from backend.agent.intent import Intent
-from backend.agent.planner import REFUNDS
+from backend.agent.planner import EXPRESSIONS, REFUNDS
 from backend.models import Analysis, Chart, Indicator, Row
 from backend.warehouse.generator import END
 
@@ -286,7 +286,85 @@ def _aligned_trend(i: Intent, rows: list[Row], columns: list[str]) -> Analysis:
     return _observation(i, _trend(i, rows, group, metric, base))
 
 
+def _parallel(i: Intent, rows: list[Row]) -> Analysis:
+    """Check calendar keys and measure columns before comparing member values."""
+    axis = i.dimension
+    if not i.series or axis not in _TIME or i.metric not in EXPRESSIONS:
+        return fallback(rows)
+    metric = EXPRESSIONS[i.metric][1]
+    names = i.series.labels(metric)
+    if any(list(row) != [axis, *names] for row in rows) or any(
+        row[k] is not None and not is_number(row[k]) for row in rows for k in names
+    ):
+        return fallback(rows)
+    dates = [row[axis] for row in rows]
+    if not all(isinstance(t, str) and _prior(t, axis, "环比") for t in dates) or dates != sorted(
+        set(dates)
+    ):
+        return fallback(rows)
+    unit = UNITS[metric]
+    partial = _partial_periods(i, axis)
+    now = rows[-1]
+    key = dates[-1]
+    how = "同比" if axis == "年份" else "环比"
+    earlier = _prior(key, axis, how)
+    prior = next((r for r in rows if r[axis] == earlier), {})
+    if key in partial or earlier in partial:
+        prior = {}
+    cards = []
+    values = []
+    for member, name in zip(i.series.members, names, strict=True):
+        value = now[name]
+        card = indicator(metric, value, prior.get(name), earlier or "", how)
+        card.label = name
+        if not card.hint:
+            card.hint = key + (" · 部分时段" if key in partial else "")
+        cards.append(card)
+        values.append(member + (" " + display(value, unit) if is_number(value) else " 暂无记录"))
+    label = key + ("（部分时段）" if key in partial else "")
+    summary = f"{label} 的{metric}，" + "，".join(values) + "。"
+    if len(names) == 2:
+        a, b = names
+        gap_unit = "个百分点" if unit == "%" else unit
+        gaps = {
+            row[axis]: abs(calculate("a-b", a=row[a], b=row[b]))
+            for row in rows
+            if is_number(row[a]) and is_number(row[b]) and row[axis] not in partial
+        }
+        if key in gaps:
+            summary += f"两组相差 {display(gaps[key], gap_unit)}。"
+            cards.append(
+                Indicator(label="本期差距", value=gaps[key], unit=gap_unit, hint=key + " · 绝对值")
+            )
+        if len(gaps) > 1:
+            peak = max(gaps.values())
+            periods = [t for t in gaps if gaps[t] == peak]
+            hint = periods[0] if len(periods) == 1 else f"{len(periods)} 个时段并列"
+            cards.append(Indicator(label="最大差距", value=peak, unit=gap_unit, hint=hint))
+            if len(periods) == 1 and periods[0] != key:
+                summary += f"完整时段中，{hint} 差距最大，达到 {display(peak, gap_unit)}。"
+    result = Analysis(
+        chart=Chart(
+            type="line" if len(rows) > 1 else "bar",
+            x=axis,
+            series=names,
+            unit=unit,
+            title=f"{metric} · {i.series.axis}对照",
+        ),
+        indicators=cards,
+        summary=summary,
+        actions=[_ADVICE.get(metric, "检查同一时段各组的订单或访问量，并核对分组样本量。")],
+        caveat="先按时间和"
+        + i.series.axis
+        + "分别计算，缺少记录的分组保留为空。"
+        + ("比例差距按百分点计算，各组使用自己的分母。" if unit == "%" else ""),
+    )
+    return _observation(i, result)
+
+
 def summarize(i: Intent, rows: list[Row]) -> Analysis:
+    if i.series:
+        return _parallel(i, rows)
     columns = list(rows[0])
     if len(columns) not in (1, 2, 5) or any(list(row) != columns for row in rows):
         return fallback(rows)

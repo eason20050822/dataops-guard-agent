@@ -125,6 +125,8 @@ def ground(
             comparison = ">=" if intent.refund_kind == "全额退款" else "<"
             prompt += f"仅统计 {intent.refund_kind}，要求 refunds.amount {comparison} orders.paid_amount。"
     if variant == "full" and intent:
+        if intent.series:
+            prompt += f"\n{intent.dimension}作为首列，每行一个时间点。将{intent.series.label}分别作为指标列，每个组单独聚合、独立计算分母，缺值显示 NULL。"
         if intent.months:
             prompt += f"\n日期范围仅包括 {intent.period}，不要补齐未选择的月份。"
         if intent.bound:
