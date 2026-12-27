@@ -99,14 +99,21 @@ def assess(run: Run, expected: list[Expected], *, attribution: bool = False) -> 
     def outcome(
         ok: bool, detail: str, part: Expected, rows: Matrix, columns: list[str] | None = None
     ) -> dict:
+        # Preview unordered aggregates by dimension, even when SQLite chose
+        # a different scan order. Preserve order-sensitive queries verbatim.
+        def display(values: Matrix) -> Matrix:
+            if part.ordered or columns is not None:
+                return values[:8]
+            return sorted(values, key=lambda row: tuple(str(x) for x in row))[:8]
+
         return {
             "passed": ok,
             "detail": detail,
             "part": part.part,
             "columns": part.columns,
             "actual_columns": columns if columns is not None else part.columns,
-            "expected": part.values[:2],
-            "actual": rows[:2],
+            "expected": display(part.values),
+            "actual": display(rows),
             "expected_count": len(part.values),
             "actual_count": len(rows),
         }
