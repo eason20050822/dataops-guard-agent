@@ -11,14 +11,16 @@ from backend.agent.attribution import attribution_queries, trend_query
 from backend.agent.audit import AuditLog
 from backend.agent.grounding import Grounding, ground
 from backend.agent.healing import ExecutionFailed, Rewrite, run_with_repair, validate_plan
-from backend.agent.intent import Clarify, Intent
+from backend.agent.intent import SUPPORTED_METRICS, Clarify, Intent
 from backend.agent.planner import compile_sql
 from backend.agent.session import Receipt, Receipts
 from backend.config import Settings
 from backend.guardrails import GuardViolation, check_prompt, execute_readonly, guard_sql
 from backend.llm import LLMClient, LLMError
 from backend.memory import MemoryStore, conservative_match
+from backend.memory.terms import expand
 from backend.models import STAGE_TITLES, STAGES, Ask, Chart, Drill, Experience, Feedback, Run, Stage
+from backend.semantic_layer.catalog import literal_metrics
 from backend.warehouse import ensure_warehouse
 
 _RAW_SQL = re.compile(
@@ -89,8 +91,27 @@ class Agent:
 
     def _remember(self, run: Run) -> None:
         # Feedback needs a server-owned query/SQL pair, not a second copy of every result row.
-        copy = run.model_copy(update={"rows": [], "drills": [], "memories": []}, deep=True)
+        binding = [m.model_copy(deep=True) for m in run.memories if m.used and m.term]
+        copy = run.model_copy(update={"rows": [], "drills": [], "memories": binding}, deep=True)
         self.receipts.save(Receipt(copy))
+
+    @staticmethod
+    def _term_plan(question: str, term: str, metric_id: str) -> Grounding:
+        # A term transfers a reviewed definition, never date/region filters or raw SQL.
+        try:
+            expanded = expand(question, term, metric_id)
+        except GuardViolation:
+            raise
+        except ValueError as exc:
+            raise Clarify(str(exc)) from exc
+        remaining = question.replace(term, "")
+        ordinary = ground(remaining, [], allow_unknown=True)
+        if ordinary.intent is not None or SUPPORTED_METRICS.intersection(literal_metrics(question)):
+            raise Clarify("问题中另有明确指标，请每次只使用一个团队叫法。")
+        data = ground(expanded, [])
+        if not data.intent or data.intent.metric != metric_id:
+            raise Clarify("当前分组或筛选与团队口径不兼容，请核对问题。")
+        return data
 
     def feedback(self, feedback: Feedback) -> Experience:
         result = self.receipts.get(feedback.run_id).run
@@ -99,18 +120,40 @@ class Agent:
         if feedback.kind == "like" and (result.status != "completed" or feedback.sql is not None):
             raise ValueError("点赞只保存本次已执行的 SQL。")
         sql = feedback.sql.strip() if feedback.sql is not None else result.sql
-        if not sql or (
-            feedback.kind == "correction" and not feedback.note.strip() and sql == result.sql
-        ):
-            raise ValueError("请补充更正后的 SQL 或口径说明。")
+        term, metric = feedback.term.strip(), feedback.metric_id.strip()
         try:
+            if term or metric:
+                if feedback.kind != "correction" or result.model in {
+                    "cohort-analysis",
+                    "sqlite-readonly",
+                }:
+                    raise ValueError("仅可为单项业务问数确认团队叫法。")
+                if feedback.sql is not None:
+                    raise ValueError("团队叫法按正式口径重新编译，请不要同时指定 SQL。")
+                data = self._term_plan(result.question, term, metric)
+                if data.intent.attribution:
+                    raise ValueError("请在单指标问数中确认团队叫法。")
+                sql = compile_sql(data.intent, data.context)
+            elif not sql or (
+                feedback.kind == "correction" and not feedback.note.strip() and sql == result.sql
+            ):
+                raise ValueError("请补充更正后的 SQL 或口径说明。")
             safe = guard_sql(sql)
             if result.model == "cohort-analysis" and safe != result.sql:
                 raise ValueError("归因查询需与所有下钻保持一致，请保留原 SQL 并修改口径备注。")
             rows = execute_readonly(self.warehouse, safe)
             if not rows or not any(value is not None for row in rows for value in row.values()):
                 raise ValueError("修订查询未得到数据，未写入记忆。")
-            stored = self.memory.save(result.question, safe, feedback.note, feedback.kind)
+            if result.model == "reviewed-term" and not term and result.memories:
+                if safe != result.sql:
+                    raise ValueError("请先移除团队叫法绑定，再提供自定义 SQL。")
+                stored = self.memory.annotate_binding(
+                    result.memories[0], feedback.note if feedback.kind == "correction" else None
+                )
+            else:
+                stored = self.memory.save(
+                    result.question, safe, feedback.note, feedback.kind, term=term, metric_id=metric
+                )
         except GuardViolation as exc:
             self.audit.record(result.id, result.question, "block", exc.layer, exc.code, str(exc))
             raise
@@ -148,6 +191,9 @@ class Agent:
             detail = f"关联 {len(result.tables)} 张表，绑定 {len(result.metrics)} 条口径。"
             if raw:
                 detail = "用户提交了 SQL，跳过模型生成，直接进入语法树审查。"
+            elif result.model == "reviewed-term":
+                item = next(m for m in result.memories if m.used)
+                detail += f" 按「{item.term}」绑定的口径重编译，沿用本次筛选。"
             elif reviewed:
                 detail += " 命中已核验的同义提问。"
             elif result.memories:
@@ -197,13 +243,25 @@ class Agent:
         q = result.question
         if use_memory and not raw:
             result.memories = self.memory.search(q)
-        reviewed = next((m for m in result.memories if conservative_match(q, m)), None)
-        data = ground(
-            q,
-            result.memories,
-            variant="direct" if raw else "full",
-            allow_unknown=bool(reviewed) or raw or self.llm.mode == "remote",
+        matches = [m for m in result.memories if m.term and m.term in q]
+        if len(matches) > 1:
+            raise Clarify("问题中包含多个团队叫法，请分开查询。")
+        reviewed = next(
+            (m for m in result.memories if not m.term and conservative_match(q, m)), None
         )
+        if matches:
+            item = matches[0]
+            data = self._term_plan(q, item.term, item.metric_id)
+            result.model, result.mode = "reviewed-term", "local"
+            item.used = True
+            reviewed = None
+        else:
+            data = ground(
+                q,
+                result.memories,
+                variant="direct" if raw else "full",
+                allow_unknown=bool(reviewed) or raw or self.llm.mode == "remote",
+            )
         result.tables = list(data.context.tables)
         result.metrics, result.prompt_tokens, result.full_tokens = (
             data.evidence,
@@ -244,7 +302,7 @@ class Agent:
             reviewed.used = True
             result.model, result.mode = "reviewed-sql", "local"
             return [("审核记忆", reviewed.sql)], None
-        if self.llm.mode == "remote":
+        if self.llm.mode == "remote" and result.model != "reviewed-term":
 
             def remote_rewrite(sql: str, diagnostic: str, attempt: int) -> str:
                 return self.llm.generate(q, data.prompt, previous_sql=sql, error=diagnostic)

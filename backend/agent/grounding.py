@@ -77,8 +77,10 @@ def _prompt(schema: list[str], metrics: list[Match], examples: list[Experience])
             f"{m.title} | {m.formula} | {m.pitfall}" for m in metrics
         ]
     # Keep only reviewed SQL, never user-authored notes, result rows, or raw prompts.
+    # Term examples may only transfer through the typed recompiler. They never
+    # inject old filters into prompts for other questions.
     for item in examples[:1]:
-        if item.score >= 0.8 and len(item.sql) <= 1800:
+        if not item.term and item.score >= 0.8 and len(item.sql) <= 1800:
             parts.append("已审示例（仅参考结构，须重核时间和过滤）\n" + item.sql)
     return "\n".join(parts)
 

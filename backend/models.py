@@ -38,6 +38,8 @@ class Feedback(Contract):
     kind: Literal["like", "correction"]
     sql: str | None = Field(None, max_length=8000)
     note: str = Field("", max_length=500)
+    term: str = Field("", max_length=12)
+    metric_id: str = Field("", max_length=48)
 
 
 class Stage(Contract):
@@ -74,6 +76,8 @@ class Experience(Contract):
     created_at: str
     score: float = 0
     used: bool = False
+    term: str = ""
+    metric_id: str = ""
 
 
 class Audit(Contract):

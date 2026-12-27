@@ -12,13 +12,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from backend.agent.directory import PublishedMetric, metric_directory
 from backend.agent.engine import Agent
 from backend.api.limits import LimitBody
 from backend.config import Settings
 from backend.guardrails import GuardViolation
 from backend.llm import LLMClient
-from backend.models import Ask, Audit, Experience, Feedback, Metric, Run, Stage
-from backend.semantic_layer.catalog import all_metrics, retrieve
+from backend.models import Ask, Audit, Experience, Feedback, Run, Stage
+from backend.semantic_layer.catalog import all_metrics
 from backend.semantic_layer.schema import public_schema
 from backend.warehouse import stats
 
@@ -41,7 +42,7 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
 
     app = FastAPI(
         title="DataOps GuardAgent",
-        version="1.0.0",
+        version="2.0.0",
         lifespan=lifespan,
         description="本机合成数仓、只读自然语言问数与人工反馈。",
     )
@@ -125,13 +126,8 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
             raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/metrics")
-    def metrics(q: Annotated[str, Query(max_length=200)] = "") -> list[Metric]:
-        if q.strip():
-            return [
-                Metric(**hit.model_dump(exclude={"score", "cosine", "bm25"}))
-                for hit in retrieve(q, k=12)
-            ]
-        return all_metrics()
+    def metrics(q: Annotated[str, Query(max_length=200)] = "") -> list[PublishedMetric]:
+        return metric_directory(q)
 
     @app.get("/api/schema")
     def schema() -> list[dict]:
