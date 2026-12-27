@@ -26,6 +26,7 @@ import Modal from '../Modal'
 import type { ChartConfig, Row, Scalar } from '../domain'
 import { displayName, exportCsv, numeric, shortNumber, valueOf } from '../format'
 import DataGrid from './DataGrid'
+import { timeline } from './timeline'
 import { type EvidenceView, PeerChart, Waterfall } from './Reconciliation'
 
 const colors = ['#55E0BA', '#82A8FF', '#FD976F', '#B29AFA', '#F4CB76', '#87D8EB']
@@ -37,16 +38,28 @@ const seriesColors: Record<string, string> = {
 const getColor = (name: string, idx: number) =>
   /^(同期|上期)/.test(name) ? colors[3] : (seriesColors[name] ?? colors[idx % colors.length])
 
-export function Spark({ values, positive }: { values: number[]; positive: boolean }) {
+export function Spark({ values, positive }: { values: (number | null)[]; positive: boolean }) {
   const id = useId().replace(/:/g, '')
-  if (values.length < 3) return null
-  const hi = Math.max(...values),
-    lo = Math.min(...values)
-  const points = values.map((v, i) => [
-    (i * 85) / (values.length - 1),
-    27 - ((v - lo) / (hi - lo || 1)) * 22,
-  ])
-  const path = points.map((point, i) => (i ? 'L' : 'M') + point.join(' ')).join(' ')
+  const observed = values.filter((value): value is number => value !== null)
+  if (observed.length < 3) return null
+  const hi = Math.max(...observed),
+    lo = Math.min(...observed)
+  const runs: number[][][] = []
+  values.forEach((value, i) => {
+    if (value === null) return
+    if (i === 0 || values[i - 1] === null) runs.push([])
+    runs[runs.length - 1].push([
+      (i * 85) / (values.length - 1),
+      27 - ((value - lo) / (hi - lo || 1)) * 22,
+    ])
+  })
+  const paths = runs.map((points) =>
+    points.map((point, i) => (i ? 'L' : 'M') + point.join(' ')).join(' '),
+  )
+  const path = paths.join(' ')
+  const fill = paths
+    .map((p, i) => p + 'L' + runs[i][runs[i].length - 1][0] + ' 34H' + runs[i][0][0] + 'Z')
+    .join(' ')
   const tone = positive ? '#54dbb4' : '#f78282'
   return (
     <svg className="kpi-spark" viewBox="-1 0 88 34" preserveAspectRatio="none" aria-hidden="true">
@@ -56,7 +69,7 @@ export function Spark({ values, positive }: { values: number[]; positive: boolea
           <stop offset="100%" stopColor={tone} stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={path + 'L85 34H0Z'} fill={'url(#spark' + id + ')'} />
+      <path d={fill} fill={'url(#spark' + id + ')'} />
       <path
         d={path}
         stroke={tone}
@@ -193,6 +206,7 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
   if (config.type === 'pie') return <Donut rows={rows} config={config} />
   const series = config.series
   const line = config.type === 'line'
+  const { points, note } = line ? timeline(rows, config.x) : { points: rows, note: '' }
   // Bars encode magnitude by length. Include the origin even when every
   // observation happens to be positive (or every contribution is negative).
   const values = rows
@@ -261,7 +275,7 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
       <div
         className={ranked ? 'bi-canvas rank-bars' : 'bi-canvas'}
         role="img"
-        aria-label={config.title + '，共 ' + rows.length + ' 组数据'}
+        aria-label={config.title + '，共 ' + rows.length + ' 组数据' + (note ? '。' + note : '')}
       >
         {ranked ? (
           <ResponsiveContainer
@@ -324,7 +338,7 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
         ) : (
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1}>
             <ComposedChart
-              data={rows}
+              data={points}
               margin={{ top: 10, right: 15, left: -3, bottom: 0 }}
               barGap={5}
             >
@@ -380,9 +394,10 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
                   strokeDasharray: /^(同期|上期)/.test(name) ? '6 4' : undefined,
                   stroke: color,
                   strokeWidth: i ? 2 : 2.8,
+                  connectNulls: false,
                   activeDot: { r: 5, fill: color, stroke: '#152027', strokeWidth: 2 },
                   dot:
-                    rows.length <= 12
+                    rows.length <= 12 || (note && points.length > rows.length * 1.3)
                       ? { r: 3.5, fill: '#141c23', stroke: color, strokeWidth: 2 }
                       : (false as const),
                 }
@@ -447,7 +462,12 @@ export default function Visualization({
   const noChart = item.chart.type === 'table'
   const showTable = display === 'table' || noChart
   const trend = item.title === '逐月拆解' || item.title === '逐日拆解'
-  const title = trend ? 'GMV 与退款趋势' : displayName(item.chart.title || item.title)
+  const title = trend
+    ? item.chart.series[0] === '支付订单数'
+      ? '支付订单数趋势'
+      : 'GMV 与退款趋势'
+    : displayName(item.chart.title || item.title)
+  const gap = item.chart.type === 'line' ? timeline(item.rows, item.chart.x).note : ''
   const partial = trend && item.rows.some((r) => String(r['月份']).includes(' 至 '))
   const tools = (
     <>
@@ -532,6 +552,7 @@ export default function Visualization({
         </div>
       </div>
       <div className="viz-content">{!wide && plot}</div>
+      {gap && !showTable && <div className="viz-caption timeline-break">{gap}</div>}
       {item.insight && (!trend || partial) && <div className="viz-caption">{item.insight}</div>}
       {wide && (
         <Modal title={title} wide onClose={() => setWide(false)}>
@@ -539,6 +560,7 @@ export default function Visualization({
             <div className="viz-tools">{tools}</div>
           </div>
           <div className="viz-large">{plot}</div>
+          {gap && !showTable && <p>{gap}</p>}
           {item.insight && <p>{item.insight}</p>}
         </Modal>
       )}

@@ -26,10 +26,15 @@ import Evidence from './Evidence'
 import { evidenceViews, type EvidenceView } from './Reconciliation'
 
 import Review from './Review'
+import { timeline } from './timeline'
 
 function MetricTile({ item, run, index }: { item: Indicator; run: Run; index: number }) {
-  const data = run.drills.find((d) => d.title === '逐月拆解' || d.title === '逐日拆解')?.rows ?? []
-  const points = data.map((row) => row[item.label]).filter((v): v is number => typeof v === 'number')
+  const trend = run.drills.find((d) => d.title === '逐月拆解' || d.title === '逐日拆解')
+  const data = trend ? timeline(trend.rows, trend.chart.x).points : []
+  const points = data.map((row) => {
+    const v = row[item.label]
+    return typeof v === 'number' ? v : null
+  })
   const Icon = /退款金额/.test(item.label)
     ? RotateCcw
     : /率|%/.test(item.unit + item.label)

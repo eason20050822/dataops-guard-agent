@@ -81,7 +81,14 @@ Linux 和 macOS 可将上面 Python 路径替换为 `.venv/bin/python`，也可�
 
 再试一个带有错误前提的问题。[最近 7 天华东净 GMV 为什么下滑？](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X09) 在这份快照中，两个 7 天窗口的净 GMV 分别为 24,952.20 元和 39,573.10 元，实际是增长。末期订单可能仍有退款未入账。切到表格可逐日核对 14 行数据。
 
-示例问题库包含 6 个首页问题、29 个其他业务基准回放和 10 个延伸问题。可按编号 X01 至 X10 搜索延伸问题。这些延伸问题不参与 50 题计分。
+示例问题库包含 6 个首页问题、29 个其他业务基准回放和 18 个延伸问题。可按编号 X01 至 X18 搜索延伸问题。这些延伸问题不参与 50 题计分。
+
+| 经营追问 | 可核对的证据 |
+|---|---|
+| [Q4 与 Q2 相比增长了多少？](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X11) | 选择「逐月拆解」，只显示 4–6 月和 10–12 月。华东净 GMV 实际下降 16.71%，系统会指出问题预设的增长与数据不符。 |
+| [11 月下半段和上月同期比呢？](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X12) | 11 月 15–30 日对照 10 月 15–30 日，两个 16 天的区间共 32 行。净 GMV 从 55,489.60 元增加到 75,025.74 元。 |
+| [华东 11 月多了多少订单？](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X13) | 支付订单从 348 单增至 425 单，按渠道核对净增 77 单。 |
+| [含 AX-17](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X15) 与 [仅含 AX-17](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X16) 有何区别？ | 523 单中有 494 单只购买了这款商品，另外 29 单含其他商品。打开 SQL 审计，可查看排除其他商品行的条件。 |
 
 ## 用本机问数复核批次
 
