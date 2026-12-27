@@ -282,6 +282,7 @@
     "curve": [
       {
         "count": 0,
+        "term": "",
         "accuracy": 0.0,
         "secondary": 0.0,
         "both": {
@@ -293,6 +294,7 @@
       },
       {
         "count": 1,
+        "term": "严选流水",
         "accuracy": 20.0,
         "secondary": 20.0,
         "both": {
@@ -306,6 +308,7 @@
       },
       {
         "count": 2,
+        "term": "二购渗透率",
         "accuracy": 40.0,
         "secondary": 40.0,
         "both": {
@@ -320,6 +323,7 @@
       },
       {
         "count": 3,
+        "term": "星标买家规模",
         "accuracy": 60.0,
         "secondary": 60.0,
         "both": {
@@ -335,6 +339,7 @@
       },
       {
         "count": 4,
+        "term": "逆向资金占比",
         "accuracy": 80.0,
         "secondary": 80.0,
         "both": {
@@ -351,6 +356,7 @@
       },
       {
         "count": 5,
+        "term": "履约红线占比",
         "accuracy": 100.0,
         "secondary": 100.0,
         "both": {
@@ -389,7 +395,7 @@
         "metric": "复购率",
         "metric_id": "repeat_rate",
         "training_question": "2025 Q3 华东二购渗透率是多少？",
-        "training_sql": "WITH customer_totals AS (SELECT o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-09-30' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY o.user_id) SELECT ROUND(100.0 * AVG(CASE WHEN purchases >= 2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals LIMIT 200",
+        "training_sql": "WITH customer_totals AS (SELECT o.user_id AS customer, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-09-30' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY o.user_id) SELECT ROUND(100.0 * AVG(CASE WHEN purchases >= 2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals LIMIT 200",
         "question": "按地区看 2024 年下半年社交渠道的二购渗透率。",
         "cold": "clarify",
         "warm": "completed",
@@ -404,7 +410,7 @@
         "metric": "高价值客户数",
         "metric_id": "high_value",
         "training_question": "截至 2025-03-31，华北的星标买家规模是多少？",
-        "training_sql": "WITH customer_totals AS (SELECT o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-01-01' AND '2025-03-31' AND u.is_test = 0 AND u.region = '华北' AND o.status = 'paid' GROUP BY o.user_id) SELECT COUNT(*) AS \"高价值客户数\" FROM customer_totals WHERE spent >= 2000 LIMIT 200",
+        "training_sql": "WITH customer_totals AS (SELECT o.user_id AS customer, SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) AS spent_cents FROM orders AS o JOIN users AS u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-01-01' AND '2025-03-31' AND u.is_test = 0 AND u.region = '华北' AND o.status = 'paid' GROUP BY o.user_id) SELECT COUNT(*) AS \"高价值客户数\" FROM customer_totals WHERE spent_cents >= 200000 LIMIT 200",
         "question": "截至 2025-10-31，华南各渠道的星标买家规模是多少？",
         "cold": "clarify",
         "warm": "completed",
@@ -4298,7 +4304,7 @@
           ],
           "metrics": [],
           "memory": false,
-          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", ROUND(100.0 * AVG(CASE WHEN purchases>=2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1",
+          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, COUNT(*) AS purchases FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", ROUND(100.0 * AVG(CASE WHEN purchases>=2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1",
           "passed": false,
           "detail": "数值、维度或排序与参考不一致",
           "part": 0,
@@ -4381,7 +4387,7 @@
           ],
           "metrics": [],
           "memory": false,
-          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", ROUND(100.0 * AVG(CASE WHEN purchases>=2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1",
+          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, COUNT(*) AS purchases FROM orders o JOIN users u ON u.user_id = o.user_id LEFT JOIN refunds r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", ROUND(100.0 * AVG(CASE WHEN purchases>=2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1",
           "passed": false,
           "detail": "数值、维度或排序与参考不一致",
           "part": 0,
@@ -4467,7 +4473,7 @@
             "valid_orders"
           ],
           "memory": false,
-          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", ROUND(100.0 * AVG(CASE WHEN purchases >= 2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
+          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2025-07-01' AND '2025-12-31' AND u.is_test = 0 AND u.region = '华东' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", ROUND(100.0 * AVG(CASE WHEN purchases >= 2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
           "passed": true,
           "detail": "结果集一致",
           "part": 0,
@@ -4649,7 +4655,7 @@
             "time_window"
           ],
           "memory": false,
-          "sql": "WITH customer_totals AS (SELECT u.region AS segment, o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-10-03' AND '2025-12-31' AND u.is_test = 0 AND o.status = 'paid' GROUP BY u.region, o.user_id) SELECT segment AS \"区域\", COUNT(*) AS \"高价值客户数\" FROM customer_totals WHERE spent >= 2000 GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
+          "sql": "WITH customer_totals AS (SELECT u.region AS segment, o.user_id AS customer, SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) AS spent_cents FROM orders AS o JOIN users AS u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-10-03' AND '2025-12-31' AND u.is_test = 0 AND o.status = 'paid' GROUP BY u.region, o.user_id) SELECT segment AS \"区域\", COUNT(*) AS \"高价值客户数\" FROM customer_totals WHERE spent_cents >= 200000 GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
           "passed": true,
           "detail": "结果集一致",
           "part": 0,
@@ -7900,7 +7906,7 @@
             "valid_orders"
           ],
           "memory": true,
-          "sql": "WITH customer_totals AS (SELECT u.region AS segment, o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2024-07-01' AND '2024-12-31' AND u.is_test = 0 AND u.channel = '社交' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY u.region, o.user_id) SELECT segment AS \"区域\", ROUND(100.0 * AVG(CASE WHEN purchases >= 2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
+          "sql": "WITH customer_totals AS (SELECT u.region AS segment, o.user_id AS customer, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id LEFT JOIN refunds AS r ON r.order_id = o.order_id WHERE o.order_date BETWEEN '2024-07-01' AND '2024-12-31' AND u.is_test = 0 AND u.channel = '社交' AND o.status = 'paid' AND COALESCE(r.amount, 0) < o.paid_amount GROUP BY u.region, o.user_id) SELECT segment AS \"区域\", ROUND(100.0 * AVG(CASE WHEN purchases >= 2 THEN 1 ELSE 0 END), 2) AS \"复购率\" FROM customer_totals GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
           "passed": true,
           "detail": "结果集一致",
           "part": 0,
@@ -8069,7 +8075,7 @@
             "time_window"
           ],
           "memory": true,
-          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases FROM orders AS o JOIN users AS u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-08-03' AND '2025-10-31' AND u.is_test = 0 AND u.region = '华南' AND o.status = 'paid' GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", COUNT(*) AS \"高价值客户数\" FROM customer_totals WHERE spent >= 2000 GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
+          "sql": "WITH customer_totals AS (SELECT u.channel AS segment, o.user_id AS customer, SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) AS spent_cents FROM orders AS o JOIN users AS u ON u.user_id = o.user_id WHERE o.order_date BETWEEN '2025-08-03' AND '2025-10-31' AND u.is_test = 0 AND u.region = '华南' AND o.status = 'paid' GROUP BY u.channel, o.user_id) SELECT segment AS \"渠道\", COUNT(*) AS \"高价值客户数\" FROM customer_totals WHERE spent_cents >= 200000 GROUP BY segment ORDER BY 2 DESC, 1 LIMIT 200",
           "passed": true,
           "detail": "结果集一致",
           "part": 0,

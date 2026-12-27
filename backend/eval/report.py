@@ -199,6 +199,8 @@ def _section_evidence(data: dict) -> list[str]:
         f"| [M09 转化率]({DEMO}#/eval?case=M09&arch=full) | 取浏览次数作为分母 | 先汇总转化数和访客人次，再做除法 |",
         f"| [M11 投入产出比]({DEMO}#/eval?case=M11&arch=schema) | 把每笔订单都连接一份完整活动费用 | 先按活动汇总收入，左连接全部活动，包含无成交支出 |",
         "",
+        "两份快照的 M11 活动都存在成交，原卷参考 SQL 按有成交的活动归集。零成交时的费用处理另由 [手算账本单测](../tests/test_planner.py) 复核，保留原卷用于版本对照。",
+        "",
         f"**A01 实测。** {evidence.get('summary', '缺少归因结果，请检查运行。')}",
         "",
         "| 证据 | 结果行 | 可复查的观察 |",

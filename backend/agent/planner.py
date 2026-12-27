@@ -216,14 +216,21 @@ def _customers(i: Intent, context: Context, dim: str, where: list[str], source: 
         raise Clarify("高价值客户按固定 90 天窗口统计，请改用区域或渠道拆分。")
     if i.metric == "repeat_rate" and documented:
         where.append(VALID)
+    # Sum integer cents before comparing with an inclusive monetary boundary.
+    # A floating sum can put exactly 2,000.00 just below the cutoff.
+    measure = (
+        "SUM(CAST(ROUND(o.paid_amount * 100) AS INTEGER)) AS spent_cents"
+        if i.metric == "high_value"
+        else "COUNT(*) AS purchases"
+    )
     base = (
-        f"SELECT {group}o.user_id AS customer, SUM(o.paid_amount) AS spent, COUNT(*) AS purchases "
+        f"SELECT {group}o.user_id AS customer, {measure} "
         f"FROM {source} WHERE {' AND '.join(where)} GROUP BY {by}o.user_id"
     )
     if i.metric == "high_value":
         if not documented:
             raise Clarify("缺少高价值客户的消费阈值，请补充业务口径。")
-        cond = ["spent >= 2000"]
+        cond = ["spent_cents >= 200000"]
         expr, label = "COUNT(*)", "高价值客户数"
     else:
         cond = []

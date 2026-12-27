@@ -69,6 +69,7 @@ def teach_and_measure(pair: Pair, cases: list[dict]) -> tuple[Pair, dict]:
         curve.append(
             {
                 "count": count,
+                "term": samples[count - 1]["term"] if count else "",
                 "accuracy": _passed(rounds[0])["pct"],
                 "secondary": _passed(rounds[1])["pct"],
                 "both": rate(
