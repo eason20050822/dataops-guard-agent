@@ -21,6 +21,11 @@ class _Period(NamedTuple):
     end: date
     label: str
 
+    @property
+    def is_full_month(self) -> bool:
+        last = calendar.monthrange(self.end.year, self.end.month)[1]
+        return self.start == self.end.replace(day=1) and self.end.day == last
+
 
 _CN = r"[零〇一二两三四五六七八九十百千]{1,12}"
 _NUMBER = re.compile(
@@ -29,29 +34,45 @@ _NUMBER = re.compile(
 _ROLL_PREFIX = r"(?:最近|近|过去|[往向]前(?:数|倒?推|回溯)?|回溯|回看|倒推|滚动)"
 _ROLL = re.compile(rf"{_ROLL_PREFIX}的?(\d+)个?(?:自然)?(日|天|周|星期|月|季度?|年)")
 _RANGE = re.compile(
-    r"(?<=[年月日号季度周天期初底末份\d])[-~至到]"
+    r"(?<=[年月日号季度周天期初底末份旬\d])[-~至到]"
     r"(?=\d|q\d|[上下]半年|[今昨前][天日]|[上本这]个?(?:月|季|周|星期))"
 )
 _CONFLICT = "请指定一个连续的统计区间，避免同时使用冲突的时间条件。"
 _OUTSIDE = f"查询需要完整的时间范围，当前数仓覆盖 {START} 至 {END}。"
+_RELATIVE_MONTH = r"(?:上上?|本|这)个?月"
+_MONTH_PART = re.compile(rf"(?:(?<!\d)\d{{1,2}}月份?|{_RELATIVE_MONTH})的?([上中下])旬")
+_LAST_WEEK = re.compile(
+    rf"最后的?(?:(\d+|{_CN}|几|若干)个?)?(自然|完整的?(?:自然)?)?(?:周|星期|礼拜)|末周"
+)
+_WEEK_DAY = r"(?:(?:(\d{4})年)?(\d{1,2})[月./-])?(\d{1,2})[日号]?"
+_WEEK_DATES = re.compile(rf"\(即?{_WEEK_DAY}[-~至到]{_WEEK_DAY}\)")
+_WEEK_ERROR = "请在月份的最后一周后用括号注明起止日，需为月末七天或最后一个完整自然周。"
 _EVENT_DATES = {
-    "双十一": "11月11日",
-    "双11": "11月11日",
-    "双十二": "12月12日",
-    "双12": "12月12日",
-    "618": "6月18日",
-    "6.18": "6月18日",
-    "国庆": "10月1日",
-    "国庆节": "10月1日",
-    "元旦": "1月1日",
-    "元旦节": "1月1日",
+    "双十一": (11, 11),
+    "双11": (11, 11),
+    "双十二": (12, 12),
+    "双12": (12, 12),
+    "618": (6, 18),
+    "6.18": (6, 18),
+    "国庆": (10, 1),
+    "国庆节": (10, 1),
+    "元旦": (1, 1),
+    "元旦节": (1, 1),
 }
 _PROMO_DAY = r"6\.?18(?![\d年月日号天周季元块%件笔单名人次位户台张个条])"
 _EVENT = re.compile(
-    rf"(双(?:十一|十二|11|12)|(?:元旦|国庆)节?|(?<![\da-z./-]){_PROMO_DAY})(当天|当日|那天)?"
+    rf"(?:(?P<relative>{_RELATIVE_MONTH})的?)?"
+    rf"(?P<name>双(?:十一|十二|11|12)|(?:元旦|国庆)节?|(?<![\da-z./-]){_PROMO_DAY})"
+    r"(?P<single>当天|当日|那天)?"
+    r"(?:\((?:(?P<month>\d{1,2})月)?(?P<day>\d{1,2})[日号]\))?"
 )
+_STATED_DATE = re.compile(r"(?<!\d)(\d{1,2})月份?(?:(\d{1,2})[日号])?([^\d年月日号周季旬]*)$")
 _EVENT_ERROR = "节日活动的起止日期可能不同，请写明日期范围，或指定固定节日当天。"
-_DATE_TOKEN = r"(?:\d{4}年?|q\d|[上下]半年|(?:第?\d{1,4}|上个?|本|这|昨|今|前)(?:月(?:份)?|[日号天周]|星期|季度?))"
+_DATE_TOKEN = (
+    r"(?:\d{4}年?|q\d|[上下]半年|[上中下]旬"
+    r"|(?:第?\d{1,4}|上个?|本|这|昨|今|前)(?:月(?:份)?|[日号天周]|星期|季度?))"
+)
+_OPEN_END = rf"(?:起|开始|前(?!\d|{_CN})|后(?!续|台|勤)|[-~至到](?:$|[，,。！？?]))"
 _JOIN = r"(?:和|与|及|以及|或|、|相比|对比|比较|同比|环比|vs)"
 _BOUNDARY_DAY = r"(?:[当今昨][日天]|截止日|起始日|第1[天日]|最后1[天日]|首日|尾日|首尾)"
 
@@ -59,9 +80,24 @@ _BOUNDARY_DAY = r"(?:[当今昨][日天]|截止日|起始日|第1[天日]|最后
 def _event_date(match: re.Match[str]) -> str:
     # Campaign calendars are not in this warehouse. A date is safe to infer
     # only if the request singles out the actual day of a fixed-date event.
-    if not match[2]:
+    if not match["single"]:
         raise WindowError(_EVENT_ERROR)
-    return _EVENT_DATES[match[1]]
+    month, day = _EVENT_DATES[match["name"]]
+    if int(match["month"] or month) != month or int(match["day"] or day) != day:
+        raise WindowError(_CONFLICT)
+    if match["relative"]:
+        stated_month = _relative(match["relative"])
+        if not stated_month or stated_month.start.month != month:
+            raise WindowError(_CONFLICT)
+        return f"{stated_month.start.year}年{month}月{day}日"
+    # "11月双十一当天" and "11月11日（双11当天）" identify just one
+    # observation. Do not coalesce the two endpoints of a range or comparison.
+    stated = _STATED_DATE.search(match.string, 0, match.start())
+    if not stated or re.search(rf"{_JOIN}|[-~至到初底末]", stated[3]):
+        return f"{month}月{day}日"
+    if int(stated[1]) != month or (stated[2] and int(stated[2]) != day):
+        raise WindowError(_CONFLICT)
+    return "" if stated[2] else f"{day}日"
 
 
 def _validate_qualifiers(q: str) -> None:
@@ -77,11 +113,7 @@ def _validate_qualifiers(q: str) -> None:
         q,
     ) or re.search(r"年中(?!国)", _ROLL.sub(" ", q)):
         raise WindowError("当前仅支持连续且包含首尾两天的自然日区间，请指定明确起止日。")
-    if re.search(
-        rf"{_DATE_TOKEN}(?:初|底|末)?(?:起|开始|前(?!\d|{_CN})|后(?!续|台|勤)"
-        r"|[-~至到](?:$|[，,。！？?]))",
-        q,
-    ):
+    if re.search(rf"{_DATE_TOKEN}(?:初|底|末)?{_OPEN_END}", q):
         raise WindowError("请补充完整的起止日期，或使用「截至某日」表示年初至截止日。")
     for window in _ROLL.finditer(q):
         # A quarter can supply a cutoff, but comparing two distinct windows
@@ -110,6 +142,7 @@ def _chinese_number(match: re.Match[str]) -> str:
 def _canonical(q: str) -> str:
     """Expand date notation and shorthand, preserving the original metric text."""
     q = re.sub(r"\s+", "", q.lower()).replace("—", "-").replace("–", "-").replace("～", "~")
+    q = q.replace("（", "(").replace("）", ")")
     q = re.sub(r"(?:去年|上年)同期", "", q)
     q = re.sub(r"去年|上年", f"{END.year - 1}年", q).replace("今年", f"{END.year}年")
     q = re.sub(r"至今(?!天|日|年)|以来|[至到](?:现在|目前)(?:为止)?", "至今天", q)
@@ -119,7 +152,6 @@ def _canonical(q: str) -> str:
     q = re.sub(rf"{_ROLL_PREFIX}的?半年", "近6个月", q)
     q = q.replace("前半年", "上半年").replace("后半年", "下半年")
     q = re.sub(rf"(?<!\d)(\d{{4}})(?=双|国庆|元旦|{_PROMO_DAY})", r"\1年", q)
-    q = _EVENT.sub(_event_date, q)
     q = re.sub(rf"(?<!\d)(\d{{4}})(?=前|{_CN}(?:月|季))", r"\1年", q)
     q = re.sub(rf"(?<=月)({_CN})(?=$|[的至到~-]|订单|销售)", r"\1日", q)
     q = _NUMBER.sub(_chinese_number, q)
@@ -133,8 +165,11 @@ def _canonical(q: str) -> str:
     # Parse ISO dates before abbreviations: 2025年1-3月 denotes three months.
     q = re.sub(r"(?<!\d)(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)", r"\1年\2月\3日", q)
     q = re.sub(r"(?<!\d)(\d{4})[./-](\d{1,2})(?!\d)", r"\1年\2月", q)
+    q = _EVENT.sub(_event_date, q)
     # Make both endpoints self-describing before splitting them.
     q = re.sub(r"(?<=年)的?(?:前|头)(\d+)个?(月|季)", r"1\2至\1\2", q)
+    # In 11月24-11月30, 24 is a day, not the first of two months.
+    q = re.sub(r"(?<=月)(\d{1,2})(?=[-~至到]\d{1,2}月)", r"\1日", q)
     q = re.sub(r"(?<!\d)(\d{1,2})[-~至到](\d{1,2})(月|日|号|季)", r"\1\3至\2\3", q)
     q = re.sub(r"(?<=月)(\d{1,2})(?![\d日号天周季年月个元])", r"\1日", q)
     q = re.sub(r"(?<=日)([至到~-])(\d{1,2})[/-](\d{1,2})(?!\d)", r"\1\2月\3日", q)
@@ -263,13 +298,77 @@ def _rolling(cutoff: date, n: int, unit: str) -> _Period:
 
 def _endpoint(q: str, inherited: date | None = None) -> _Period:
     period = _calendar(q, inherited)
-    edges = re.findall(r"(?:年|月|季|q\d)([初底末])", q)
+    edges = re.findall(r"(?:年|月|季|q\d|旬的?)([初底末])", q)
     if len(edges) > 1:
         raise WindowError(_CONFLICT)
+    if "旬" in q:
+        part = _MONTH_PART.search(q)
+        if (
+            not part
+            or q.count("旬") != 1
+            or not period.is_full_month
+            or (edges and not re.search(r"旬的?[初底末]", q))
+        ):
+            raise WindowError("请明确一个月份及上旬、中旬或下旬，不要混用多个日期。")
+        first, last = {"上": (1, 10), "中": (11, 20), "下": (21, period.end.day)}[part[1]]
+        period = _between(period.start.replace(day=first), period.end.replace(day=last))
     if edges:
         day = period.start if edges[0] == "初" else period.end
         return _between(day, day)
     return period
+
+
+def _annotated_week(q: str, week: re.Match[str]) -> _Period:
+    """Validate a parenthesized week instead of defaulting to the entire month."""
+    dates = _WEEK_DATES.match(q, week.end())
+    if not dates or week[1] not in (None, "1", "一"):
+        raise WindowError(_WEEK_ERROR)
+    outside = q[: week.start()] + q[dates.end() :]
+    if (
+        _LAST_WEEK.search(outside)
+        or _RANGE.search(outside)
+        or re.match(_OPEN_END, q[dates.end() :])
+    ):
+        raise WindowError(_CONFLICT)
+    y1, m1, d1, y2, m2, d2 = dates.groups()
+    try:
+        inherited = date(int(y1 or y2), 1, 1) if y1 or y2 else None
+        month = _endpoint(outside, inherited)
+        begin = date(int(y1 or month.start.year), int(m1 or month.start.month), int(d1))
+        end = date(int(y2 or month.end.year), int(m2 or month.end.month), int(d2))
+    except WindowError:
+        raise
+    except (ValueError, OverflowError):
+        raise WindowError(_WEEK_ERROR) from None
+    if (
+        not month.is_full_month
+        or not month.start <= begin <= end <= month.end
+        or (end - begin).days != 6
+    ):
+        raise WindowError(_WEEK_ERROR)
+    # An explicit "自然周" must start on Monday. A plain "最后一周" may
+    # instead mean the seven days ending on the last day of that month.
+    last_calendar_week = begin.weekday() == 0 and (month.end - end).days < 7
+    if not last_calendar_week and (week[2] or end != month.end):
+        raise WindowError(_WEEK_ERROR)
+    return _between(begin, end)
+
+
+def _interval(q: str) -> tuple[_Period, bool]:
+    """Return the window and whether the question explicitly fixed both boundaries."""
+    if week := _LAST_WEEK.search(q):
+        return _annotated_week(q, week), True
+    parts = _RANGE.split(q)
+    if len(parts) > 2:
+        raise WindowError(_CONFLICT)
+    period = _endpoint(parts[0])
+    if len(parts) == 1:
+        return period, False
+    other = _endpoint(parts[1], period.start)
+    period = _between(period.start, other.end)
+    if period.start == START and period.end == END:
+        period = _Period(START, END, f"{START.year} 至 {END.year} 年")
+    return period, True
 
 
 def parse_window(q: str, metric: str) -> tuple[str, str, str]:
@@ -294,20 +393,12 @@ def parse_window(q: str, metric: str) -> tuple[str, str, str]:
     q = re.sub(r"最后1[天日]", "末", q)
     if re.search(
         r"前年|[明后][年天日]|下个?(?:月|季|周|星期)|最近|过去|近[几半\d]|[往向]前|倒推|回溯|滚动"
-        r"|[上中下]旬|(?:之|以)[前后]|(?:前|最后)\d+个?(?:月|天|日|季)",
+        r"|(?:之|以)[前后]|(?:前|最后)\d+个?(?:月|天|日|季)",
         q,
     ):
         raise WindowError("请指定一个可观测的时间窗口。")
     q = re.sub(r"(?<!\d)第?(\d{1,2})个?季度?", r"q\1", q)
-    parts = _RANGE.split(q)
-    if len(parts) > 2:
-        raise WindowError(_CONFLICT)
-    period = _endpoint(parts[0])
-    if len(parts) == 2:
-        other = _endpoint(parts[1], period.start)
-        period = _between(period.start, other.end)
-        if period.start == START and period.end == END:
-            period = _Period(START, END, f"{START.year} 至 {END.year} 年")
+    period, explicit_range = _interval(q)
     if metric == "high_value":
         if (rolling and rolling[0] not in (("90", "天"), ("90", "日"))) or re.search(
             r"(?<!\d)(?!90天)\d+天", q
@@ -317,10 +408,10 @@ def parse_window(q: str, metric: str) -> tuple[str, str, str]:
     if rolling:
         n, unit = rolling[0]
         counted = _rolling(period.end, int(n), unit)
-        if len(parts) == 2 and counted.start != period.start:
+        if explicit_range and counted.start != period.start:
             raise WindowError("指定日期区间与回溯窗口不一致，请核对起止日期。")
         period = counted
-    elif len(parts) == 1 and re.search(r"截至|截止", q):
+    elif not explicit_range and re.search(r"截至|截止", q):
         period = _between(date(period.end.year, 1, 1), period.end)
     if not START <= period.start <= period.end <= END:
         raise WindowError(_OUTSIDE)
