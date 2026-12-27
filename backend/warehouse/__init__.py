@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 
-from .generator import populate
+from .generator import CHANNELS, DAYS, REGIONS, populate
 from .schema import APPLICATION_ID, INDEXES, SCHEMA, TABLES, VERSION
 
 __all__ = ["TABLES", "build_warehouse", "ensure_warehouse", "stats"]
@@ -28,6 +28,20 @@ def stats(path: Path) -> dict[str, int]:
         }
 
 
+def _has_rows(db: sqlite3.Connection) -> bool:
+    return all(db.execute(f"SELECT 1 FROM {name} LIMIT 1").fetchone() for name in TABLES)
+
+
+def _complete_calendar(db: sqlite3.Connection) -> bool:
+    # Traffic is written last for each day. An early but clean return can leave
+    # all tables populated, with a shorter observation horizon than advertised.
+    actual = db.execute(
+        "SELECT traffic_date, COUNT(*) FROM daily_traffic GROUP BY traffic_date ORDER BY 1"
+    )
+    width = len(REGIONS) * len(CHANNELS)
+    return actual.fetchall() == [(day.isoformat(), width) for day in DAYS]
+
+
 def _exists(path: Path) -> bool:
     """Check ownership and completeness. Never overwrite a stranger's SQLite file."""
     if path.is_symlink():
@@ -39,7 +53,7 @@ def _exists(path: Path) -> bool:
             app = db.execute("PRAGMA application_id").fetchone()[0]
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if app == APPLICATION_ID and version == VERSION:
-                if all(db.execute(f"SELECT 1 FROM {name} LIMIT 1").fetchone() for name in TABLES):
+                if _has_rows(db) and _complete_calendar(db):
                     return True
     except sqlite3.DatabaseError as error:
         raise ValueError(f"Unreadable warehouse: {path}") from error
@@ -56,6 +70,8 @@ def _create(temp: Path, seed: int) -> None:
             raise RuntimeError("Orphaned records in generated warehouse")
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise RuntimeError("Warehouse integrity check failed")
+        if not _has_rows(db) or not _complete_calendar(db):
+            raise RuntimeError("Incomplete generated warehouse")
 
 
 def _initialize(path: Path, seed: int, *, replace: bool) -> Path:
