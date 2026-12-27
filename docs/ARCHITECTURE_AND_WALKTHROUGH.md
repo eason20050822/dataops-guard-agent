@@ -1,0 +1,484 @@
+# DataOps-GuardAgent 架构与代码导读
+
+**为什么 2025 年第四季度华东实付额涨了，净 GMV 却跌了？**
+
+按相同口径计算，第四季度的实付金额比第三季度多了 **107,651.23 元**，退款却多了 **183,601.50 元**。两者相减，净 GMV 减少 **75,950.27 元**。要相信这个结论，至少要能核对三件事。退款归在哪一季？一单有多件商品时会不会多算？系统允许模型读取哪些列？
+
+文中的实测经营数据来自种子为 `42` 的合成数仓。第一次接触 SQL，建议先[跑通问题](#1-跑通第一条问题)，对照[八表关系图](#3-八张表和它们的粒度)，再[亲手核算华东的净额](#4-亲手核算华东的净-gmv)。准备面试时，可以从[请求流程](#2-一次请求经过哪里)追到[执行许可](#6-一条-sql-怎样获得执行许可)和[记忆实验](#两种记忆分别做一次实验)。遇到异常可直接看[排查清单](#10-从哪个测试开始排查)。
+
+## 1. 跑通第一条问题
+
+### 直接查看记录
+
+在 GitHub Pages 的[华东归因回放](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=A01)中，选择「逐月拆解」「退款原因」「批次与商品」。接着点「SQL 审计」，切换查询分段。页面中的结果、规则、SQL 和执行耗时都来自已录制的任务。
+
+[导出脚本](../scripts/export_demo.py)在空白目录启动本地引擎，重新执行示例并写出[回放数据](../frontend/public/data/)。[浏览器客户端](../frontend/src/client.ts)的 `replay` 按阅读节奏逐步展示记录。动画时长与记录里的 `elapsed_ms` 分开。公开站点只使用静态文件，用户在浏览器保存的备注不会写回服务器。
+
+### 在本机执行新问题
+
+准备 Python 3.10+、Node.js 22.12+ 和 npm。首次安装依赖需联网。在仓库根目录打开 PowerShell，先跑一次自检。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1 -SmokeTest
+```
+
+[启动脚本](../start_local.ps1)准备项目虚拟环境和前端依赖。[自检程序](../scripts/smoke_test.py)在临时目录验证本机 API、页面、流式响应和安全拒绝，结束后释放端口。日常启动去掉 `-SmokeTest`。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1
+```
+
+默认打开[本机工作台](http://127.0.0.1:5173/?live=1&port=8000#/ask)，按 **Ctrl+C** 停止。端口冲突时可加 `-ApiPort 8067 -WebPort 5167`。需要在本机看静态回放，可打开[不带 live 参数的页面](http://127.0.0.1:5173/#/ask?case=A01)。其他系统可按 [README](../README.md) 分开启动后端与前端。
+
+1. 访问[健康检查](http://127.0.0.1:8000/api/health)。默认快照应显示 `tables=8`、`rows=75306` 和 `as_of=2025-12-31`。
+2. 在「智能问数」输入 **为什么 2025 Q4 华东净 GMV 环比下滑？** 并运行。新查询会返回两行周期对比结果和四组下钻数据。
+3. 在「业务口径」查看净 GMV 的计算规则。在「执行轨迹」逐个点开节点，确认先检查权限和口径，再生成并执行查询。
+
+## 2. 一次请求经过哪里
+
+从 [`backend.main:app`](../backend/main.py) 进入 [`create_app`](../backend/api/app.py)。它会在服务启动时创建一个 Agent。五阶段的总入口是 [`Agent.stream`](../backend/agent/engine.py)。Python 的 `yield` 能让程序执行到某一步时先交出一条消息，下一次再继续。FastAPI 将阶段消息串成 SSE，即服务端沿着一次 HTTP 响应连续发送事件。
+
+```mermaid
+flowchart TD
+    UI["React 问数工作台"] --> Source{"数据来源"}
+    Source -->|静态| Replay["已录制的 JSON"]
+    Replay --> View["图表、结论与审计面板"]
+    Source -->|本机| API["FastAPI 接收问题"]
+    API --> Gate["1 输入与权限检查"]
+    Gate -->|自然语言| Link["2 识别指标、时间、分组和表路径"]
+    Docs["指标目录与公开表结构"] --> Link
+    Memory[("经验库")] --> Link
+    Link --> Plan["3 选择本地编译、记忆、归因或模型生成"]
+    Gate -->|原始 SQL| Guard["词法与语法树审查"]
+    Plan --> Guard
+    Guard -->|允许| Need{"要求人工确认"}
+    Need -->|是| Pending["保存计划并返回 pending"]
+    Pending -->|一次性确认| Execute["4 再次审查并只读执行"]
+    Pending -->|展示待审批 SQL| View
+    Need -->|否| Execute
+    DB[("八表 SQLite 数仓")] --> Execute
+    Guard -->|可修复的语法错误| Repair["共用最多三次改写预算"]
+    Execute -->|允许改写的执行问题| Repair
+    Repair --> Guard
+    Execute -->|取得数据| Analysis["5 受限统计与图表推荐"]
+    Gate -->|拒绝| Outcome["审计与最终状态"]
+    Link -->|需澄清| Outcome
+    Guard -->|拒绝| Outcome
+    Execute -->|无结果或失败| Outcome
+    Analysis --> Outcome
+    Outcome --> View
+    View -->|本机反馈| Feedback["检查原任务、复核 SQL 并试运行"]
+    Feedback -->|验证通过| Memory
+```
+
+可观察的轨迹记录了每一步的动作、依据、状态和耗时。用户能看到选了哪些表、使用了哪条规则，以及 SQL 是否获准执行。
+
+| 阶段标识 | 从哪里调试 | 在这道题里检查什么 |
+|---|---|---|
+| `INTENT_AND_SECURITY_GATE` | [`check_prompt`](../backend/guardrails/policy.py) | 用户要求汇总经营数据，未索取个人信息 |
+| `SCHEMA_AND_METRIC_RAG` | [`ground`](../backend/agent/grounding.py) | `metric=net_gmv`、`region=华东`、`comparison=环比` |
+| `SQL_GEN_AND_GUARDRAIL` | [`Agent._plan`](../backend/agent/engine.py) | 生成一条主查询和四条下钻查询，逐条审查 |
+| `EXEC_AND_SELF_HEAL` | [`run_with_repair`](../backend/agent/healing.py) | 读取对照期和当期结果，记录实际改写次数 |
+| `PYTHON_ANALYSIS_AND_VIZ` | [`analyze`](../backend/analysis/__init__.py) | 核算两期变化，生成指标卡、图表配置和建议 |
+
+### 直接读一次 SSE
+
+保持服务运行，在项目根目录另开终端。每个 Python 代码块可单独保存为根目录下的 `example.py`，用 `.\.venv\Scripts\python.exe example.py` 执行。`memory=False` 使本次结果不依赖之前保存的经验。
+
+```python
+import json
+import httpx
+
+body = {"question": "为什么 2025 Q4 华东净 GMV 环比下滑？", "memory": False}
+url = "http://127.0.0.1:8000/api/ask/stream"
+event = ""
+with httpx.stream("POST", url, json=body, timeout=30) as response:
+    response.raise_for_status()
+    for line in response.iter_lines():
+        if line.startswith("event: "):
+            event = line.removeprefix("event: ")
+        elif line.startswith("data: "):
+            item = json.loads(line.removeprefix("data: "))
+            if event == "stage":
+                print(item["label"], item["status"], item["detail"])
+            elif event == "result":
+                print(item["status"], item["rows"])
+                print([part["title"] for part in item["drills"]])
+```
+
+正常路径会收到五个 `stage` 和一个 `result`。[`sse`](../backend/api/app.py) 把每个对象序列化到一行 `data` 中。浏览器的 [`liveStream`](../frontend/src/client.ts) 处理 UTF-8 跨数据块和空行分帧。若只需要最终对象，可向 `POST /api/ask` 提交同样的 JSON。
+
+**先判断业务状态，再读结果。** HTTP 200 只表明接口正常返回。先确认 `Run.status=completed`。状态也可能是 `pending`、`blocked`、`clarify`、`empty` 或 `error`，都不能按正常报表解读。检查 [`Run` 和 `Stage` 定义](../backend/models.py) 以及 [接口测试](../tests/test_api.py)，可以看到这些状态对应哪些字段。
+
+## 3. 八张表和它们的粒度
+
+一行代表的业务对象叫作**粒度**。订单是一单一行，商品明细是一单多行。主键标识一行，外键指出它关联的另一张表。[建表代码](../backend/warehouse/schema.py)定义了六条物理外键，图中单独列出的 `daily_traffic` 使用日期、区域和渠道的组合主键。
+
+```mermaid
+erDiagram
+    users ||--o{ orders : places
+    campaigns ||--o{ orders : attributes
+    orders ||--|{ order_items : contains
+    products ||--o{ order_items : identifies
+    orders ||--o| refunds : settles
+    orders ||--o| support_tickets : consolidates
+    users {
+        INTEGER user_id PK
+        TEXT signup_date
+        TEXT region
+        TEXT channel
+        INTEGER is_test
+    }
+    orders {
+        INTEGER order_id PK
+        INTEGER user_id FK
+        INTEGER campaign_id FK
+        TEXT order_date
+        TEXT status
+        REAL paid_amount
+        INTEGER delivery_days
+    }
+    order_items {
+        INTEGER item_id PK
+        INTEGER order_id FK
+        INTEGER product_id FK
+        TEXT batch_no
+        INTEGER quantity
+        REAL unit_price
+    }
+    products {
+        INTEGER product_id PK
+        TEXT sku
+        TEXT category
+        REAL unit_cost
+    }
+    campaigns {
+        INTEGER campaign_id PK
+        TEXT channel
+        REAL spend
+    }
+    refunds {
+        INTEGER refund_id PK
+        INTEGER order_id FK
+        TEXT refund_date
+        REAL amount
+        TEXT reason
+    }
+    support_tickets {
+        INTEGER ticket_id PK
+        INTEGER order_id FK
+        REAL resolution_hours
+        INTEGER satisfaction
+    }
+    daily_traffic {
+        TEXT traffic_date PK
+        TEXT region PK
+        TEXT channel PK
+        INTEGER visits
+        INTEGER visitors
+        INTEGER conversions
+    }
+```
+
+图中只列分析所需的部分字段。`||` 表示恰好一条，`o|` 表示零或一条，`o{` 表示零到多条，`|{` 表示至少一条。订单与明细的一对多关系描述了当前生成器的业务约定。打开[表关系与样本](https://eason20050822.github.io/dataops-guard-agent/#/knowledge?tab=schema)可对照公开字段。数仓模拟了交易、商品、营销、客服和流量等业务来源，使用一个 SQLite 文件承载这些表。跨业务来源的分析发生在仓内，未接入真实的异构数据库集群。
+
+| 表 | 默认行数 | 读数时最容易出错的地方 |
+|---|---:|---|
+| `users` | 8,065 | 订单经营口径需排除测试账号，获客渠道来自这里 |
+| `orders` | 21,615 | 已支付订单包含后来发生退款的订单 |
+| `order_items` | 29,501 | 商品数量、行金额和履约批次在这里，不能重复累加整单实付 |
+| `products` | 16 | 按 SKU 找品类和单位成本，商品毛利按件数计算 |
+| `campaigns` | 32 | 多笔订单共用一次活动支出，需先按活动汇总销售额 |
+| `refunds` | 1,573 | 每单最多一笔已结算退款，净 GMV 归因按原订单日归属 |
+| `support_tickets` | 2,808 | 每单最多一张合并工单，解决时长只对有工单的订单求均值 |
+| `daily_traffic` | 11,696 | 需要同订单数据比较时，先将订单汇总到日、区域、渠道同一粒度 |
+
+[`populate`](../backend/warehouse/generator.py) 用固定种子生成两年的订单、节日波动、复购倾向与履约异常。[`ensure_warehouse`](../backend/warehouse/__init__.py) 首次构建后检查外键和完整性，再发布完整快照。后续调用会复用已有快照。
+
+[`Settings`](../backend/config.py) 默认把业务数据放在 `var/warehouse.sqlite3`，将反馈与审计写入 `var/state.sqlite3`。查询执行器只接收前一个文件的路径。即使保存了纠偏，也不需要给分析连接开放写权限。
+
+**一个可手算的重复计数例子。** 一单支付 100 元，包含两行商品。把订单表直接连接到明细后，`paid_amount` 会出现两次。此时 `SUM(paid_amount)` 会得到 200 元。若要按商品统计，就汇总 `quantity × unit_price`。若要计算订单级净额，就先在每单只出现一次的集合上扣退款。
+
+## 4. 亲手核算华东的净 GMV
+
+### 先确定钱算在哪一天
+
+GMV 在这里指订单成交金额。净额分析把退款算回原订单的下单日。比如 9 月下单付款、10 月结算退款，第三季度这批订单的净额会下降。若要核算 10 月实际退了多少钱，就要按退款日筛选。
+
+可以在本地模式连问两次。问「2025 年 10 月华东按下单日看退款金额是多少？」得到 **61,357.39 元**。问「按退款日看 2025 年 10 月华东退款金额是多少？」得到 **52,704.57 元**。查看两条 SQL 的 `WHERE`，时间字段从 `o.order_date` 换成了 `r.refund_date`。这就是[意图解析](../backend/agent/intent.py)里的 `settlement` 如何改变统计范围。
+
+还要考虑截止日。[`_service`](../backend/warehouse/generator.py) 只写入 2025 年 12 月 31 日前及当天已经结算的退款。年末新订单的退款观察时间较短，不能仅凭 12 月退款率下降就断言履约问题已经解决。
+
+在本机「智能问数」中粘贴下面这条 SQL。它只核对第四季度的三项金额，便于先理解一条查询。[归因模块](../backend/agent/attribution.py)实际使用整数分计算，还会生成对照期和各维度下钻。
+
+```sql
+SELECT ROUND(SUM(o.paid_amount), 2) AS "实付GMV",
+       ROUND(SUM(CASE WHEN COALESCE(r.amount, 0) < o.paid_amount
+                      THEN o.paid_amount ELSE 0 END), 2) AS "有效GMV",
+       ROUND(SUM(o.paid_amount - COALESCE(r.amount, 0)), 2) AS "净GMV"
+FROM orders o
+JOIN users u ON u.user_id = o.user_id
+LEFT JOIN refunds r ON r.order_id = o.order_id
+WHERE u.is_test = 0 AND u.region = '华东' AND o.status = 'paid'
+  AND o.order_date BETWEEN '2025-10-01' AND '2025-12-31'
+```
+
+读 SQL 可以先看 `FROM` 找主表，再看 `JOIN` 找关联，接着看 `WHERE` 限定范围，最后看 `SELECT` 算数。这里 `LEFT JOIN` 保留没有退款的订单，`COALESCE` 把缺失的退款金额当作零。换成普通内连接会丢掉所有没退款的订单。
+
+| 口径 | 100 元订单退 30 元 | 100 元订单全退 | 第四季度华东实测 |
+|---|---:|---:|---:|
+| 实付 GMV，按原支付额 | 100 | 100 | 587,304.10 元 |
+| 有效 GMV，剔除全退单，部分退保留原实付 | 100 | 0 | 392,775.57 元 |
+| 净 GMV，扣除实际退款额 | 70 | 0 | 382,137.53 元 |
+
+### 再比较同一口径的两批订单
+
+回到第 1 节的问题。[`_periods`](../backend/agent/attribution.py) 为完整季度选取上一个完整季度。若改问同比，对照期就改为 2024 年第四季度。`_scope` 锁定华东、非测试账号和已支付订单。`_cohort` 给两期订单分别标记 `slot=0` 和 `slot=1`，`_summary` 分组计算主表。
+
+| 主查询 | 2025 Q3 | 2025 Q4 |
+|---|---:|---:|
+| 支付订单数 | 1,019 | 1,194 |
+| 实付 GMV（元） | 479,652.87 | 587,304.10 |
+| 退款金额（元） | 21,565.07 | 205,166.57 |
+| 净 GMV（元） | 458,087.80 | 382,137.53 |
+| 退款率 | 5.30% | 35.34% |
+| 履约延迟率（配送超过 7 天） | 2.65% | 38.11% |
+| 平均配送天数 | 3.27 | 6.19 |
+
+**先看金额恒等式。** 实付增加 107,651.23 元，退款增加 183,601.50 元，净额相减得到 −75,950.27 元。除以上季净额 458,087.80 元，降幅为 **16.58%**。
+
+**再核对分母。** 第四季度 422 笔支付订单发生退款，`422 ÷ 1,194 = 35.34%`。若用钱作分母，`205,166.57 ÷ 587,304.10 = 34.93%`，得到的是退款金额占比。面试时可以主动指出这两个百分数回答的问题不同。
+
+### 沿着四个下钻寻找线索
+
+[`attribution_queries` 和 `trend_query`](../backend/agent/attribution.py) 返回带标题的查询。主表在 `Run.rows` 中，其余四组在 `Run.drills` 中，每组都保留 SQL 和结果。按以下次序核对更容易看出结论的边界。
+
+| 下钻 | 可以直接查到的证据 | 可以复核的关系 |
+|---|---|---|
+| 渠道贡献 | 自然渠道净额减少 48,026.45 元，占总降幅的 63.23% | 四个渠道的净额变化应加总为 −75,950.27 元 |
+| 退款原因 | 履约延迟对应 381 单，退款 186,202.17 元，占当季退款的 90.76% | 按原因加总应为当季退款 205,166.57 元 |
+| 批次与商品 | `AX-17` 的 `E25Q4` 批次涉及 466 单，延迟率 92.92%，分摊退款 182,963.32 元 | 各批次分摊金额同样加总为 205,166.57 元 |
+| 逐月拆解 | 10、11、12 月退款率依次为 35.92%、40.00%、30.17% | 把 7 至 12 月金额按季度加总应回到主表。季度退款率需按订单量加权 |
+
+**为什么分摊到分？** 一单有多件商品，数仓只告诉我们整单退了多少钱。`_batches` 按每行商品金额占比分摊，先取整数分，剩下的分按余数从大到小补给各行。余数相同按 `item_id` 排序。比如 将 100 分平均分摊给三行等价商品，结果是 34、33、33 分，恰好合计 100 分。SQL 里的 `PARTITION BY order_id` 将这一步限制在同一笔订单内。
+
+**可以据此采取什么行动？** 优先调取这批货的出库和配送记录，与相同商品的其他批次对照。退款原因和批次是同一笔钱的两个切面，两者不能相加。一单可包含多个 SKU，跨 SKU 的订单数也不能相加。金额分摊无法证明退的是哪一件商品，也无法单凭这张表证明批次造成了下滑。
+
+## 5. 系统怎样把「净 GMV」翻译成 SQL
+
+### 用口径库约束指标含义
+
+这里的 RAG（检索增强生成）先从[口径目录](../backend/semantic_layer/metrics.json)查定义、公式和易错点，再把必要规则交给后续规划器。目录同时包含指标和分析规则。可以在项目虚拟环境中单独运行下面这段代码，无需启动 API。
+
+```python
+from backend.agent.grounding import ground
+from backend.semantic_layer.catalog import retrieve
+
+q = "为什么 2025 Q4 华东净 GMV 环比下滑？"
+for hit in retrieve(q, k=5):
+    print(hit.id, hit.bm25, hit.cosine, hit.score)
+bound = ground(q, [])
+print(bound.intent)
+print(bound.context.tables)
+print([(m.id, m.score) for m in bound.evidence])
+```
+
+依次读三处代码，区分「检索到了什么」和「最终用到了什么」。
+
+1. [`HybridIndex.search`](../backend/semantic_layer/search.py) 先规范全半角和大小写，再把中文连续片段切成相邻的二字、三字组合。BM25 对有区分度的字词给更高权重。第二路将字词和同义概念组成稀疏向量，用余弦相似度找近义表达，例如「物流」与「配送」。词表和权重都能在本地检查，没有下载神经网络嵌入模型。
+2. [`retrieve`](../backend/semantic_layer/catalog.py) 接收两路排序。RRF 将每一路正分命中的 `1 ÷ (60 + 名次)` 相加，再按显式别名加分。「净 GMV」的完整短语优先于其中的「GMV」。分数只用于排序。易错说明里常出现另一个指标的名称，因此它只在召回后展示。
+3. [`ground` 和 `_rules`](../backend/agent/grounding.py) 最多取 12 个候选。[`parse_intent`](../backend/agent/intent.py) 把问题整理成指标、时间、地区、维度和比较方式。这道题最终绑定 `net_gmv`、`attribution`、`batch_attribution`、`refund_rate`。某条必需规则即使没进候选，也会按目录标识补齐并保留零分。本例中 `batch_attribution` 与 `refund_rate` 就来自显式补齐。
+
+### 找到能连起来的表
+
+Schema Linking 指把问题中的概念落到真实表、字段和连接路径上。华东来自 `users.region`，实付来自 `orders.paid_amount`，净额还需要 `refunds.amount`。批次下钻额外需要 `order_items.batch_no` 和 `products.sku`。这五张表就能完成本例。
+
+[`required_tables`](../backend/agent/planner.py) 选取业务所需的表。[`linked_tables`](../backend/semantic_layer/schema.py) 按已知关系补齐路径，例如从订单到商品必须经过明细。它针对当前数仓显式编写，新增数据源需同步维护。`metadata` 在内存中读取建表定义并筛选公开列。表页面的三行样本由 `public_schema` 走相同的只读执行器读取。
+
+### 为什么本机没有模型也能答
+
+[`Agent._plan`](../backend/agent/engine.py) 在上下文准备完成后决定查询路径。
+
+| 输入 | 生成或选择 SQL 的路径 |
+|---|---|
+| 用户直接提交 SQL | 本地进入语法树审查 |
+| 受支持的归因问题 | 固定生成一组可对账的查询。即使配置了模型，也在本地计算 |
+| 命中已确认的团队叫法 | 将叫法绑定到正式指标，用本次的条件在本地重新编译 |
+| 严格匹配已验证的固定查询 | 本地复用该条 SQL，再走审查与执行 |
+| 其余自然语言，已配置远程模型 | 将问题、关联表结构与口径交给模型生成候选 |
+| 其余自然语言，本地模式 | [`compile_sql`](../backend/agent/planner.py) 根据已识别的条件、表和规则生成查询。无法识别时要求澄清 |
+
+试问「2025 年高价值客户数有多少？」并打开 SQL。`WITH` 定义的公共表表达式（CTE）`customer_totals` 给本次查询的中间结果起了一个名字。它先按人汇总非测试客户在 2025 年 10 月 3 日至 12 月 31 日的实付金额。外层查询再用 `spent >= 2000` 筛选，得到 **108 人**。这里的近 90 天包含观察日，若直接取第四季度就会多算两天。
+
+本地模式的可复现性来自明确的业务规则。扩展新指标时，需要同时检查目录、意图解析、表路径、编译规则和回归用例。只在 JSON 中增加一行文字，无法让本地规划器自动掌握新的计算公式。
+
+## 6. 一条 SQL 怎样获得执行许可
+
+### 从输入到数据库的三层检查
+
+| 检查位置 | 实际执行的规则 | 为什么需要下一步 |
+|---|---|---|
+| ① 输入和词法 | [`check_prompt`](../backend/guardrails/policy.py) 检查自然语言中的越权意图、写入请求和个人信息。直接 SQL 走本地分支。[`_parse`](../backend/guardrails/sql.py) 用 SQLite 方言分词，限制 8,000 字符、1,500 个词法单元，拒绝注释和多条语句 | 词法只能把文本切成单元，还需要知道它们组合后会做什么 |
+| ② SQL 抽象语法树（AST） | [`_validate` 与 `guard_sql`](../backend/guardrails/sql.py) 要求根节点为单条 `SELECT`，允许非递归 `WITH`。遍历子查询与各层作用域，检查表、函数、节点、连接条件和敏感列。仅 `COUNT(*)` 能使用星号。把外层 `LIMIT` 补齐或收紧到默认最多 200 行，再从通过检查的树生成 SQL | SQL 解析器和真实数据库对名称、函数的解释可能不同。返回行数也无法限制扫描工作量 |
+| ③ SQLite 执行 | [`execute_readonly`](../backend/guardrails/execution.py) 重新审查 SQL，以 `mode=ro` 打开数仓，启用 `query_only`，关闭 `trusted_schema`。`set_authorizer` 根据实际访问的表、列和函数决定是否放行，未授权操作默认拒绝 | 即使能读，仍需约束资源和复核业务含义 |
+
+单条语句默认按 **1.5 秒或 2,500 万条 SQLite 虚拟机指令** 控制执行预算。进度回调每 1,000 条指令检查一次。返回行序列化为 JSON 后上限为 1 MiB。整个请求还可能包括检索、模型调用、多条下钻和重试，不能把单条预算当作端到端响应时间承诺。
+
+可以手动比较 `SELECT COUNT(*) AS n FROM users` 与 `SELECT * FROM users`。前者在默认快照返回 8,065，包含测试账号，后者触发通配列限制。这个例子也说明安全通过和业务口径正确需要分别验证。
+
+在 [`AuditLog.record`](../backend/agent/audit.py) 和 `GET /api/audit` 中可以按 `run_id` 查到决策、层级、原因码和问题摘要指纹。审计表不保存原始提问、完整 SQL 或结果行。用户主动保存的反馈另存于经验表，包含原问题和已核验 SQL，仍需保护状态文件。
+
+### 打开执行前人工确认
+
+1. 在本机工作台点击「运行设置」，打开「执行前人工确认」，再次运行华东问题。对应请求字段为 `confirm=true`。
+2. 第三阶段返回 `pending` 和审查后的整组 SQL，主结果与下钻行均为空。检查地区、订单日期、退款关联和分组条件。
+3. 点「确认执行」，客户端只提交 `POST /api/confirm/{run_id}`。[`Agent.resume`](../backend/agent/engine.py) 从服务端取出原计划，再次审查并执行。已确认的计划关闭自动改写，避免运行未经查看的替代 SQL。
+
+[`Receipts`](../backend/agent/session.py) 使用进程内锁保护一次性确认。重复确认返回 HTTP 409。凭据默认保留 30 分钟，最多 256 条，服务重启或容量淘汰会使旧凭据失效。这个流程适合单机演示。多实例部署还需共享审批状态、绑定审批人和权限。
+
+### 最多三次自愈怎样计数
+
+在 [`validate_plan` 和 `run_with_repair`](../backend/agent/healing.py) 之间跟踪同一份 `repairs` 历史。**首次尝试之外，主查询最多改写三次。** 若准备阶段已修了一次语法，执行阶段最多再改两次。每个新候选都要重新通过审查。
+
+| 发生的情况 | 下一步 |
+|---|---|
+| 普通语法错误、列不存在、列名歧义、超时 | 有改写器时，传递受限诊断并请求新候选。相同候选不反复执行 |
+| 没有行，或所有返回值均为空 | 可复核时间与枚举。没有新候选时保留原范围并返回 `empty` |
+| `COUNT(*)` 得到 0 | 这是有效业务结果，正常返回 |
+| 受保护字段、越权操作或其他策略拒绝 | 停止并记录原因。仅普通的 `sql_syntax` 解析错误可进入改写 |
+
+本地编译器用相同的意图与上下文重编译，遇到相同 SQL 会停止。模型路径可根据上一条 SQL 和精简错误提示生成不同候选。直接提交的 SQL、已审核的查询和固定归因计划没有自动改写器。下钻执行失败时会清掉不完整的结果，避免拿残缺的数据给出归因。
+
+可以读[模型修复测试](../tests/test_engine.py)中的 `test_remote_repair_uses_minimal_context_and_sanitized_diagnostics`。测试替身先返回含有不存在列 `wrong_key` 的查询。系统把错误列名和上一版 SQL 一起交给第二次请求，隐藏原始异常及文件路径。替身返回合法查询后，测试核对结果与参考 SQL 是否一致，并断言只发生一次改写。这个实验验证了调用链，无法据此估算真实模型修正错误的成功率。
+
+## 7. 谁负责解释数字和画图
+
+[`analyze`](../backend/analysis/__init__.py) 根据意图和结果结构分派分析。普通问题进入 [`summarize`](../backend/analysis/summary.py)，归因问题进入 [`attribute`](../backend/analysis/attribution.py)。无法识别的输出结构会使用保守的 `fallback`。读原始 SQL 返回的表格时，需要自行核对字段含义。
+
+### 用一个公式看懂计算沙箱
+
+```python
+from backend.analysis.sandbox import calculate
+
+formula = "(current - previous) / previous * 100"
+print(calculate(formula, current=382137.53, previous=458087.80))  # -16.58
+print(calculate(formula, current=382137.53, previous=0))          # None
+```
+
+[`calculate`](../backend/analysis/sandbox.py) 用 `ast.parse` 解析表达式，逐节点解释数字、声明过的变量、正负号和四则运算。表达式最多 192 字符、64 个语法节点、12 个变量，函数调用和属性访问均不在允许范围内。数值用 `Decimal` 计算，最后四舍五入到两位小数。分母为零返回 `None`，这样界面可以区分「无法计算」和「恰好是 0%」。
+
+这个沙箱只解释受限公式，没有任意 Python 脚本执行接口。若未来要运行自定义代码，需要额外隔离进程、网络、文件系统和资源。
+
+### 从结果到图表
+
+[下钻分析](../backend/analysis/drills.py)和普通分析会返回图表类型、横轴、数值序列和单位。[`Visualization.tsx`](../frontend/src/ask/Visualization.tsx) 负责渲染，[`DataGrid.tsx`](../frontend/src/ask/DataGrid.tsx) 负责展示原始数据。逐月变化适合折线，渠道净额增减适合比较正负方向。普通分组查询仅在指标可加总、分组完整且 2 至 6 组均为正值等条件满足时才考虑饼图。各地区退款率的分母各不相同，不能拼成一个整体。
+
+## 8. 纠偏后，系统究竟记住了什么
+
+[`Agent.feedback`](../backend/agent/engine.py) 根据 `run_id` 找到服务端保存的任务，`POST /api/feedback` 只接受已完成或需要澄清的问题。点赞只能保存服务端已执行的 SQL。纠偏可提交修订 SQL 或确认团队叫法。多查询归因只允许改备注，以免主表和下钻采用不同口径。
+
+反馈写入前会重新检查并试运行 SQL。空结果、无效列或敏感字段都无法通过。[`MemoryStore.save`](../backend/memory/store.py) 使用规范化问题作为唯一键。重复点赞不累积相同案例，后来的一次点赞也不能覆盖此前的纠偏。经验会跨服务重启保存，模型权重保持不变。
+
+### 两种记忆分别做一次实验
+
+**实验一，固定 SQL 只在同一范围内复用。** 在干净的本地环境提问「蓝标会员有多少？」会得到 `clarify`。假设业务方确认蓝标会员在本演示中特指华北非测试注册用户。向 `POST /api/feedback` 提交本次任务的 `run_id` 和 `kind="correction"`，将 `sql` 设为 `SELECT COUNT(*) AS members FROM users WHERE is_test=0 AND region='华北'`。再次提问应返回 **1,707**。关闭记忆后同一问题又需澄清。[接口测试](../tests/test_api.py) 中的 `test_correcting_an_unknown_term_runs_the_reviewed_sql_only_after_feedback` 复现了相同过程。
+
+**实验二，团队叫法可以在新范围内重新计算。** 假设业务方确认「严选流水」指有效 GMV。在项目根目录运行下面的脚本。它通过 HTTPX 在进程内调用真实 API，临时数仓和经验库退出后自动清理，不会改变工作台记录。
+
+```python
+import asyncio
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import httpx
+from backend.api.app import create_app
+from backend.config import Settings
+from backend.llm import LLMClient
+
+async def experiment(directory):
+    app = create_app(Settings(Path(directory)), LLMClient(mode="local"))
+    transport = httpx.ASGITransport(app=app)
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+        transport=transport, base_url="http://127.0.0.1"
+    ) as client:
+        async def ask(question, memory=True):
+            body = {"question": question, "memory": memory}
+            response = await client.post("/api/ask", json=body)
+            return response.raise_for_status().json()
+
+        first = "2025 Q2 华南严选流水是多少？"
+        other = "请分渠道看2025 Q4华东的严选流水"
+        cold = await ask(first)
+        assert cold["status"] == "clarify"
+        assert (await ask(other))["status"] == "clarify"
+
+        response = await client.post("/api/feedback", json={
+            "run_id": cold["id"], "kind": "correction",
+            "term": "严选流水", "metric_id": "valid_gmv"
+        })
+        saved = response.raise_for_status().json()
+        for question in (first, other):
+            warm = await ask(question)
+            print(warm["model"], warm["rows"], warm["sql"])
+            assert any(m["id"] == saved["id"] and m["used"] for m in warm["memories"])
+
+        assert (await ask(other, memory=False))["status"] == "clarify"
+        deleted = await client.delete("/api/memories/" + saved["id"])
+        deleted.raise_for_status()
+        assert (await ask(other))["status"] == "clarify"
+
+with TemporaryDirectory() as directory:
+    asyncio.run(experiment(directory))
+```
+
+两次输出的模型标识应是 `reviewed-term`。华南第二季度为 **335,458.36 元**。华东第四季度按渠道拆为自然 136,235.43 元、广告 105,245.47 元、社交 87,084.15 元、推荐 64,210.52 元，加总恰好回到第 4 节的 **392,775.57 元**。第二条 SQL 应同时出现 `华东`、`2025-10-01`、`2025-12-31` 和 `GROUP BY u.channel`。这里传递的是 `valid_gmv` 这个定义，日期、地区与分组都由新问题决定。
+
+### 为什么相似度高还不能直接用
+
+[`MemoryStore.search`](../backend/memory/store.py) 对最近 500 条规范化问句做混合检索，另查精确问题和已确认叫法，默认返回 3 条。备注不参与排序。看到 `Run.memories` 有内容，只能说明找到了相似经验，要继续看 `used`。
+
+- 对固定 SQL，[`conservative_match`](../backend/memory/store.py) 可以忽略「请问」等礼貌表达和部分书写差异，保留地区、数字、否定条件。改了时间或区域就不能直接沿用原 SQL。
+- 对团队叫法，[`validate_term` 和 `expand`](../backend/memory/terms.py) 限制新名称和目标指标。[`_term_plan`](../backend/agent/engine.py) 只替换该名称，重新解析本次问题并编译。已有正式指标不能被随意覆盖，含有多个冲突口径时要求澄清。
+
+可执行的纠偏仍可能在业务上定义错。上面的「蓝标会员」完全依赖人的定义。若要让团队共用经验，还应增加口径负责人、版本、审批记录和按组织隔离的存储。
+
+## 9. 接入真实模型，如何判断它有没有参与
+
+[`Settings.from_env`](../backend/config.py) 启动时读取根目录 `.env`，已有进程环境变量优先。参考 [`.env.example`](../.env.example) 配置，在修改后重启本机服务。模型配置只放在后端环境中，密钥不要进入仓库、截图或 `VITE_*` 变量。
+
+| 配置 | 实际行为 |
+|---|---|
+| `DATAOPS_LLM_MODE=local` | 强制使用本地规划器，方便复现实验 |
+| `DATAOPS_LLM_MODE=auto` | 默认无密钥时走本地，有密钥时选择兼容服务 |
+| `DATAOPS_LLM_MODE=remote` | 启用兼容客户端，按提供方给定的 `DATAOPS_BASE_URL`、`DATAOPS_MODEL` 和 `DATAOPS_API_KEY` 请求模型 |
+
+[`LLMClient`](../backend/llm/client.py) 使用 OpenAI 兼容的 `/chat/completions` 请求格式。可按所用服务的兼容接口配置 DeepSeek、Qwen、GLM 或 OpenAI。非本机地址要求 HTTPS 和密钥。已有本机 Ollama 兼容服务时，可显式设 `remote`、`http://127.0.0.1:11434/v1` 和本机已安装的模型名，回环地址允许空密钥。这里说明的是接口约定，各服务和模型的可用性需在目标环境实测。
+
+**验证路径。** 先看 `GET /api/health` 中的 `mode` 和 `model`。再关闭记忆，提问「2025 年支付订单数是多少？」。检查本次 `Run.mode`、`Run.model`、状态和审查后的 SQL。不要用固定归因题验证外部调用，它会显示 `cohort-analysis`。服务配置错误、调用失败或输出格式异常时，请查看报错与[模型适配测试](../tests/test_llm.py)。
+
+**数据边界。** 请求可能包含用户问题、选中的公开表结构、公式、易错点，以及最多一条符合条件的已审 SQL 示例。修复时还可能包含前次 SQL 和精简诊断。系统不会主动附上查询结果行、表样本或反馈备注。问题文本和示例本身仍可能携带业务信息，使用真实服务前应确认数据发送范围。后端向浏览器推送的 SSE 是任务阶段事件，适配器调用模型时使用 `stream=False`。
+
+## 10. 从哪个测试开始排查
+
+下面的命令可在仓库根目录分开运行。Windows 使用启动脚本创建的虚拟环境，其他系统把解释器路径换成 `.venv/bin/python`。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_api.py tests/test_engine.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_attribution.py tests/test_analysis.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_guardrails.py tests/test_healing.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_catalog.py tests/test_planner.py tests/test_memory.py
+.\.venv\Scripts\python.exe -m backend.eval.run_dataops_eval --check
+```
+
+| 现象 | 从哪里找证据 |
+|---|---|
+| 页面有结果，API 却没收到请求 | [客户端](../frontend/src/client.ts) 是否选择了 `demo`，本机地址中是否包含 `live=1` |
+| 主表正确，商品退款额却对不上 | [归因测试](../tests/test_attribution.py) 与 [`_reconciled`](../backend/eval/scoring.py) 是否分别按分核对了渠道、原因和批次 |
+| 后端显示已确认，重复点击失败 | [并发确认测试](../tests/test_api.py) 验证同一计划只能消费一次 |
+| 想确认执行器能独立拒绝访问 | [`test_sqlite_independently_enforces_policy`](../tests/test_guardrails.py) 在测试中单独验证数据库授权层 |
+| 语法和执行错误轮流出现 | [`test_syntax_and_sqlite_retries_share_one_three_attempt_budget`](../tests/test_healing.py) 检查是否共享三次改写额度 |
+| 纠偏后换地区却得到旧答案 | 检查 [`_context`](../backend/agent/engine.py)、`memories[].used`、`model` 和最终 SQL 中的过滤条件 |
+
+最后一条命令在临时目录重新运行[离线评测](../backend/eval/run_dataops_eval.py)，核对已提交的结果和报告，不改写它们。读[评测与红队报告](EVAL_AND_REDTEAM_REPORT.md)时，先看题集、比较组和分母，再看准确率。[评分器](../backend/eval/scoring.py) 将实际查询结果与独立参考 SQL 的结果逐项比较。故障注入、红队拦截与业务答题分开看。`prompt_tokens` 和 `full_tokens` 来自[本地估算](../backend/agent/grounding.py)，不能代替服务商计费记录。
+
+这套工程展示了在合成数据上如何解释和复查一次分析。面试时最有说服力的演示，是现场把华东改成华南、把环比改成同比，打开 SQL 说明哪些筛选应变化、哪些指标定义应保持。接入真实企业数据前，还需要落实身份认证、租户和行级权限、敏感聚合保护及独立的审批与审计存储。
