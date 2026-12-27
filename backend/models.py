@@ -163,6 +163,7 @@ class Analysis(Contract):
     summary: str = ""
     actions: list[str] = Field(default_factory=list)
     caveat: str = ""
+    premise_note: str = ""
     bridge: NetBridge | None = None
     peer: BatchComparison | None = None
 

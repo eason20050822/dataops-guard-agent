@@ -1,7 +1,10 @@
 """Two-period reconciliation and descriptive (non-causal) evidence."""
 
+from datetime import timedelta
+
 from backend.agent.intent import Intent
 from backend.models import Analysis, Chart, Drill, Indicator, NetBridge, Row
+from backend.warehouse.generator import END, MAX_REFUND_LAG_DAYS
 
 from .drills import AMOUNTS, refund_evidence
 from .measures import UNITS, change, display, indicator, movement
@@ -90,6 +93,15 @@ def _next_steps(reason: Row | None, batch: Row | None, focus: str) -> tuple[str,
     return extra, steps
 
 
+def _premise(i: Intent, key: Indicator) -> str:
+    if not i.asserted_direction or key.delta is None:
+        return ""
+    measured = "上升" if key.delta > 0 else "下降" if key.delta < 0 else "持平"
+    if measured == i.asserted_direction:
+        return ""
+    return f"数据未显示{key.label}{i.asserted_direction}，实际{measured}。"
+
+
 def attribute(i: Intent, rows: list[Row], drills: list[Drill]) -> Analysis:
     if len(rows) != 2 or i.metric not in _FOCUS:
         return fallback(rows)
@@ -115,10 +127,19 @@ def attribute(i: Intent, rows: list[Row], drills: list[Drill]) -> Analysis:
     summary = _summary(i, base, current, key, compare, bridge)
     reason, batch = refund_evidence(drills) if current["退款金额"] > 0 else (None, None)
     extra, actions = _next_steps(reason, batch, i.metric)
+    if (
+        i.metric in {"refund_amount", "refund_rate", "net_gmv"}
+        and (END - timedelta(days=MAX_REFUND_LAG_DAYS)).isoformat() < i.start <= END.isoformat()
+    ):
+        actions.insert(
+            0,
+            f"本期所有订单的观察时间都不足 {MAX_REFUND_LAG_DAYS} 天，可能还有退款未结算。请在售后观察期结束后复核。",
+        )
     return Analysis(
         chart=chart,
         indicators=kpis,
         summary=summary + extra,
+        premise_note=_premise(i, key),
         actions=actions,
         bridge=bridge,
         peer=compare_batches(drills, batch),

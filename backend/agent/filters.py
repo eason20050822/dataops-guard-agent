@@ -70,7 +70,8 @@ def refund_reason(q: str) -> str:
     ):
         matches.discard("履约延迟")
     if not matches and re.search(
-        r"退款原因(?:为|是)|因(?!为|[，。？,?])[^，。？,?]{2,8}(?:导致|引起|的)退款", q
+        r"(?:退款原因|退货原因|退款理由)(?:为|是|=)(?!什么|哪(?:[些种个]|几[种类])|啥)|因(?!为|[，。？,?])[^，。？,?]{2,8}(?:导致|引起|的)退款",
+        q,
     ):
         raise Clarify("可选退款原因包括履约延迟、质量问题、无理由和规格不符。")
     return _only(matches, "退款原因")
@@ -78,7 +79,9 @@ def refund_reason(q: str) -> str:
 
 def ticket_filter(q: str) -> tuple[str, bool]:
     selected = _only({key for key in TICKET_TYPES if key in q}, "工单类型")
-    if not selected and re.search(r"工单(?:类型|类别|分类)(?:为|是|=)", q):
+    if not selected and re.search(
+        r"工单(?:类型|类别|分类)(?:为|是|=)(?!什么|哪(?:[些种个]|几[种类])|啥)", q
+    ):
         raise Clarify("工单类型可选物流催单、售后退款、商品咨询和支付问题。")
     return selected, bool(_TICKET_DATE.search(q))
 

@@ -45,6 +45,7 @@ class Intent:
     reason: str = ""
     ticket_type: str = ""
     ticket_date: bool = False
+    asserted_direction: str = ""
 
     @property
     def scope(self) -> str:
@@ -201,6 +202,20 @@ def _rank(q: str) -> tuple[int, bool]:
     return n, ascending
 
 
+def _asserted_direction(q: str) -> str:
+    """Distinguish a stated direction from an open question or mixed hypothesis."""
+    if re.search(
+        r"是否|有没有|有无|会不会|可能|假如|如果|尚未|并未|没有|不再|还没|吗|么样|还是|未[曾能]?出现|不[升降增减]",
+        q,
+    ):
+        return ""
+    up = re.search(r"上升|增长|上扬|上涨|升高|飙升|增加|走高", q)
+    down = re.search(r"下降|下滑|降低|回落|下跌|减少|走低", q)
+    if bool(up) == bool(down):
+        return ""
+    return "上升" if up else "下降"
+
+
 def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     items = extract_items(normalize(question))
     sku, batch = items.sku, items.batch
@@ -214,6 +229,11 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     if ticket_type:
         metric_text = metric_text.replace(ticket_type, "")
     metric = refine_measure(metric_text, _select_metric(metric_text, matches))
+    if not metric and re.search(
+        r"(?:退款原因|退款理由|退货原因)(?:是?什么|有哪些|是哪(?:[些种个]|几[种类])|分布|统计|都有哪些|是啥)",
+        q,
+    ):
+        metric = "refund_orders"
     if not metric:
         raise Clarify("请补充要看的指标，例如「2025 年按月净 GMV」或「各渠道复购率」。")
     # Excluding fully refunded orders changes the *population*, not the refund
@@ -382,4 +402,5 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         reason,
         ticket_type,
         ticket_date,
+        _asserted_direction(q) if attr else "",
     )

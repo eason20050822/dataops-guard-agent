@@ -395,6 +395,16 @@ print(calculate(formula, current=382137.53, previous=0))          # None
 
 [下钻分析](../backend/analysis/drills.py)和普通分析会返回图表类型、横轴、数值序列和单位。[`Visualization.tsx`](../frontend/src/ask/Visualization.tsx) 负责渲染，[`DataGrid.tsx`](../frontend/src/ask/DataGrid.tsx) 负责展示原始数据。逐月变化适合折线，渠道净额增减适合比较正负方向。普通分组查询仅在指标可加总、分组完整且 2 至 6 组均为正值等条件满足时才考虑饼图。各地区退款率的分母各不相同，不能拼成一个整体。
 
+### 先验证提问里的涨跌方向
+
+[最近 7 天的案例](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X09)故意问“为什么下滑”。系统先计算两段窗口的实际差异。12 月 18 日至 24 日为 24,952.20 元，25 日至 31 日为 39,573.10 元，按当前快照环比上升 58.60%。只有问题明确声称某个方向、对比有有效基数且计算结果不符时，界面才给出提醒。“是否下降”“先升后降”等表述不触发单向判断。
+
+- 两个完整自然月或完整季度按月拆解。对不满整月边界的滚动查询，两段各不超过 92 天时按日展示。数仓的订单日历保留筛选后没有订单的日期，支付单数和净额显示为 0，退款率留空。
+- 更长的滚动窗口按月汇总。交界月分成两段并标注实际起止日，避免同一根柱混入两期订单。含不完整月份时，系统不直接用总额给月份排名。
+- [仿真生成器](../backend/warehouse/generator.py)中，延迟订单最多 7 天后出现退款，其余订单的配送最多 7 天、退货登记还可再延后 4 天。因此，末期订单最长需观察 11 天。若本期全部订单都还未走完这个窗口，界面会提示核对后续结算。该上限只适用于这里的仿真规则。
+
+[验证逐日对账、跨年、闰日和错误前提](../tests/test_rolling_attribution.py)
+
 ### 用同一批 SQL 核验两张衍生图
 
 打开[华东归因案例](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=A01)，试着从图表追到原始 SQL。[计算模块](../backend/analysis/reconciliation.py)只接收已通过只读校验的结果行。[图表组件](../frontend/src/ask/Reconciliation.tsx)用 `sourceIndex` 指回原查询，因此即使图表菜单有七个选项，SQL 审计仍然只有五条。

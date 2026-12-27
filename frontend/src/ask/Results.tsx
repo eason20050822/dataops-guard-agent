@@ -28,7 +28,7 @@ import { evidenceViews, type EvidenceView } from './Reconciliation'
 import Review from './Review'
 
 function MetricTile({ item, run, index }: { item: Indicator; run: Run; index: number }) {
-  const data = run.drills.find((d) => d.title === '逐月拆解')?.rows ?? []
+  const data = run.drills.find((d) => d.title === '逐月拆解' || d.title === '逐日拆解')?.rows ?? []
   const points = data.map((row) => row[item.label]).filter((v): v is number => typeof v === 'number')
   const Icon = /退款金额/.test(item.label)
     ? RotateCcw
@@ -156,7 +156,14 @@ function Summary({
   const bridge = views[bridgeIndex]?.bridge
   const paid = bridge ? bridge.paid_change_cents / 100 : 0
   const refund = bridge ? -bridge.refund_effect_cents / 100 : 0
-  const showBridge = run.metric_id === 'net_gmv' && bridge && paid > 0 && refund > paid && r && s
+  const showBridge =
+    run.metric_id === 'net_gmv' &&
+    bridge &&
+    paid > 0 &&
+    refund > paid &&
+    r &&
+    s &&
+    !run.analysis.premise_note
   const summary = run.analysis
   return (
     <aside className="surface bi-insights">
@@ -207,6 +214,9 @@ function Summary({
         </>
       ) : (
         <>
+          {summary.premise_note && (
+            <h3 className="premise-note">{displayName(summary.premise_note)}</h3>
+          )}
           <p className="insight-plain">
             <BusinessText value={summary.summary} />
           </p>
@@ -232,6 +242,9 @@ function Summary({
       {show && (
         <Modal title="分析与行动建议" onClose={() => setShow(false)}>
           <h3>经营结论</h3>
+          {summary.premise_note && (
+            <p className="premise-note">{displayName(summary.premise_note)}</p>
+          )}
           <p>
             <BusinessText value={summary.summary} />
           </p>
@@ -281,7 +294,7 @@ export default function Results({
   onConfirm: () => void
   confirming: boolean
 }) {
-  const initial = run.drills.findIndex((d) => d.title === '逐月拆解')
+  const initial = run.drills.findIndex((d) => d.title === '逐月拆解' || d.title === '逐日拆解')
   const [selected, setSelected] = useState(
     initial >= 0 && run.metric_id === 'net_gmv' ? initial + 1 : 0,
   )

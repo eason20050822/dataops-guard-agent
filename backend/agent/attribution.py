@@ -21,6 +21,10 @@ class _Period:
     last: date
 
     @property
+    def days(self) -> int:
+        return (self.last - self.first).days + 1
+
+    @property
     def full_months(self) -> bool:
         return (
             self.first.day == 1 and self.last.day == monthrange(self.last.year, self.last.month)[1]
@@ -152,15 +156,20 @@ def _contribution(
         # Align prior months to their current counterpart *before* grouping.
         # Otherwise a quarter-on-quarter breakdown produces six one-sided rows.
         title = "月份"
-        if current.full_months or intent.comparison == "同比":
+        if not current.full_months and current.days <= 31 and previous.days == current.days:
+            # A single month bucket would hide all day-by-day changes.
+            title = "日期"
+            shifted = f"DATE(order_date, '+{(current.first - previous.first).days} days')"
+        elif current.full_months or intent.comparison == "同比":
             diff = (current.first.year - previous.first.year) * 12
             months = diff + current.first.month - previous.first.month
             shifted = f"DATE(order_date, 'start of month', '+{months} months')"
         else:
             days = (current.first - previous.first).days
             shifted = f"DATE(order_date, '+{days} days')"
-        segment = f"SUBSTR(CASE WHEN slot = 0 THEN {shifted} ELSE order_date END, 1, 7)"
-    order = "1" if title == "月份" else "4, 1"
+        aligned = f"CASE WHEN slot = 0 THEN {shifted} ELSE order_date END"
+        segment = f"SUBSTR({aligned}, 1, 7)" if title == "月份" else aligned
+    order = "1" if title in {"月份", "日期"} else "4, 1"
     sql = f"""
         WITH cohort AS ({cohort})
         SELECT {segment} AS "{title}",
@@ -246,14 +255,47 @@ def attribution_queries(intent: Intent) -> list[tuple[str, str]]:
     ]
 
 
+def _month_label(previous: _Period, current: _Period) -> str:
+    """Mark incomplete months by their covered days, including both sides of a boundary."""
+    partial = []
+    for window in (previous, current):
+        first, last = window.first, window.last
+        if first.day != 1:
+            last_day = first.replace(day=monthrange(first.year, first.month)[1])
+            partial.append(_Period(first, last_day))
+        if last.day != monthrange(last.year, last.month)[1]:
+            partial.append(_Period(last.replace(day=1), last))
+    month = "SUBSTR(c.order_date, 1, 7)"
+    if not partial:
+        return month
+    conditions = " ".join(
+        f"WHEN c.order_date BETWEEN '{p.first}' AND '{p.last}' THEN '{p.label}'" for p in partial
+    )
+    return f"CASE {conditions} ELSE {month} END"
+
+
 def trend_query(intent: Intent) -> tuple[str, str]:
-    """Split the union of the two scoped windows by actual purchase month."""
+    """Keep adjacent windows separate even when both fall in the same month."""
     scope = _scope(intent)
     previous, current = _periods(intent)
     cohort = _cohort(previous, current, scope)
+    # Two rolling quarters fit the 200-row budget. The complete warehouse
+    # calendar keeps dates with no paid orders in a selected channel visible.
+    if not current.full_months and max(previous.days, current.days) <= 92:
+        daily = f"""
+            WITH calendar AS (
+                SELECT DISTINCT o.order_date FROM orders o
+                WHERE {previous.predicate()} OR {current.predicate()}
+            ), cohort AS ({cohort})
+            SELECT d.order_date AS "日期", {_MEASURES}
+            FROM calendar d LEFT JOIN cohort c ON d.order_date = c.order_date
+            GROUP BY d.order_date ORDER BY d.order_date
+        """
+        return "逐日拆解", daily.strip()
+    month = _month_label(previous, current)
     sql = f"""
         WITH cohort AS ({cohort})
-        SELECT SUBSTR(c.order_date, 1, 7) AS "月份", {_MEASURES}
+        SELECT {month} AS "月份", {_MEASURES}
         FROM cohort c GROUP BY 1 ORDER BY 1
     """
     return "逐月拆解", sql.strip()

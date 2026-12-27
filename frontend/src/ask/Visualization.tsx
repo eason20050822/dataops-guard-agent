@@ -211,10 +211,22 @@ function Plot({ rows, config }: { rows: Row[]; config: ChartConfig }) {
     buckets.every((x) => /^\d{4}-\d{2}$/.test(x)) &&
     new Set(buckets.map((x) => x.slice(0, 4))).size === 1
   const years = new Set(rows.map((r) => String(r[config.x]).slice(0, 4)))
-  const format = (x: unknown) =>
-    years.size > 1 && /^\d{4}-\d{2}$/.test(String(x))
-      ? String(x).slice(2).replace('-', '/')
-      : formatX(x)
+  const format = (x: unknown) => {
+    const value = String(x)
+    const partial = /^(\d{4})-(\d{2})-(\d{2}) 至 \d{4}-\d{2}-(\d{2})$/.exec(value)
+    if (partial)
+      return (
+        (years.size > 1 ? partial[1].slice(2) + '/' : '') +
+        partial[2] +
+        '/' +
+        partial[3] +
+        '–' +
+        partial[4]
+      )
+    if (years.size > 1 && /^\d{4}-\d{2}(-\d{2})?$/.test(value))
+      return value.slice(2).replaceAll('-', '/')
+    return formatX(x)
+  }
   return (
     <div className="bi-chart">
       <div className="bi-legend">
@@ -410,8 +422,9 @@ export default function Visualization({
   useLayoutEffect(() => setDisplay('chart'), [selected])
   const noChart = item.chart.type === 'table'
   const showTable = display === 'table' || noChart
-  const title =
-    item.title === '逐月拆解' ? 'GMV 与退款趋势' : displayName(item.chart.title || item.title)
+  const trend = item.title === '逐月拆解' || item.title === '逐日拆解'
+  const title = trend ? 'GMV 与退款趋势' : displayName(item.chart.title || item.title)
+  const partial = trend && item.rows.some((r) => String(r['月份']).includes(' 至 '))
   const tools = (
     <div className="viz-tools">
       {!noChart && (
@@ -489,7 +502,7 @@ export default function Visualization({
         {tools}
       </div>
       <div className="viz-content">{!wide && plot}</div>
-      {item.insight && item.title !== '逐月拆解' && <div className="viz-caption">{item.insight}</div>}
+      {item.insight && (!trend || partial) && <div className="viz-caption">{item.insight}</div>}
       {wide && (
         <Modal title={title} wide onClose={() => setWide(false)}>
           <div className="wide-tools">{tools}</div>

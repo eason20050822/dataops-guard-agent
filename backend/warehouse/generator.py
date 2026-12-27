@@ -7,6 +7,11 @@ from sqlite3 import Connection
 
 START = date(2024, 1, 1)
 END = date(2025, 12, 31)
+# A late order can be refunded before arrival. Other returns occur no more
+# than four days after delivery, which itself took at most seven days.
+LATE_AFTER_DAYS = 7
+MAX_RETURN_PADDING = 4
+MAX_REFUND_LAG_DAYS = LATE_AFTER_DAYS + MAX_RETURN_PADDING
 DAYS = tuple(START + timedelta(days=i) for i in range((END - START).days + 1))
 REGIONS = ("华东", "华南", "华北", "西部")
 CHANNELS = ("自然", "广告", "社交", "推荐")
@@ -115,11 +120,13 @@ def _service(
     incident: bool,
 ) -> None:
     """Generate post-sale facts only when their event date falls in the snapshot."""
-    late = delay > 7
+    late = delay > LATE_AFTER_DAYS
     refund_chance = (0.91 if incident else 0.26) if late else 0.054
     refunded = rng.random() < refund_chance
     if refunded:
-        lag = rng.randint(3, 7) if late else delay + rng.randint(0, 4)
+        lag = (
+            rng.randint(3, LATE_AFTER_DAYS) if late else delay + rng.randint(0, MAX_RETURN_PADDING)
+        )
         refund_date = day + timedelta(days=lag)
         reason = "履约延迟" if late else rng.choice(("质量问题", "无理由", "规格不符"))
         partial = rng.random() < (0.08 if incident else 0.32)

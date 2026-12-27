@@ -15,7 +15,8 @@ export function valueOf(v: Scalar, unit: string) {
 }
 export const shortNumber = (x: number) =>
   Math.abs(x) >= 10000 ? +(x / 10000).toFixed(2) + '万' : +x.toFixed(2) + ''
-export const displayName = (text: string) => text.replace(/([\u4e00-\u9fff])GMV/g, '$1 GMV')
+export const displayName = (text: string) =>
+  text.replace(/([\u4e00-\u9fff])GMV/g, '$1 GMV').replace(/GMV(?=[\u4e00-\u9fff])/g, 'GMV ')
 export const readError = (e: unknown) =>
   e instanceof TypeError && /fetch/i.test(e.message)
     ? '无法连接本机 API，请检查服务是否正在运行。'

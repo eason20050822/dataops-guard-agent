@@ -57,6 +57,35 @@ test('changing the case in-place switches calendar comparisons and their real so
   expect(errors).toEqual([])
 })
 
+test('a rolling pair keeps its zero days, challenges the assumed direction and shows the refund horizon', async ({
+  page,
+}) => {
+  await page.goto('./#/ask?case=X09')
+  const panel = page.getByRole('region', { name: '数据可视化' })
+  await expect(panel.getByLabel('切换分析维度').locator('option:checked')).toHaveText('逐日拆解')
+  await expect(page.locator('.premise-note')).toContainText('实际上升')
+  await expect(page.locator('.bi-insights')).toContainText('不足 11 天')
+  await expect(page.locator('.bi-insights')).toContainText('58.60%')
+  await panel.getByRole('button', { name: '表格视图' }).click()
+  const rows = panel.locator('tbody tr')
+  await expect(rows).toHaveCount(14)
+  await expect(rows.first().locator('td').first()).toHaveText('2025-12-18')
+  await expect(rows.last().locator('td').first()).toHaveText('2025-12-31')
+  const nets = (await rows.locator('td:nth-child(4)').allTextContents()).map((v) =>
+    Math.round(Number(v.replaceAll(',', '')) * 100),
+  )
+  expect(nets.slice(0, 7).reduce((a, b) => a + b)).toBe(2495220)
+  expect(nets.slice(7).reduce((a, b) => a + b)).toBe(3957310)
+  await page.getByRole('tab', { name: 'SQL 审计' }).click()
+  await expect(
+    page.getByRole('group', { name: '查询分段' }).getByRole('button', { pressed: true }),
+  ).toHaveText('逐日拆解')
+  await page.goto('./#/ask?case=X10')
+  await expect(page.locator('.bi-insights')).toContainText('117 单')
+  await expect(page.locator('.premise-note')).toHaveCount(0)
+  await expect(panel.getByLabel('切换分析维度')).toHaveCount(0)
+})
+
 test('all supplementary replays are searchable and match their local approved runs on narrow screens', async ({
   page,
 }) => {
@@ -76,6 +105,11 @@ test('all supplementary replays are searchable and match their local approved ru
     await expect(page.locator('.kpi-value').first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     await page.getByRole('tab', { name: 'SQL 审计' }).click()
+    if (example.run.drills.length)
+      await page
+        .getByRole('group', { name: '查询分段' })
+        .getByRole('button', { name: '周期对比' })
+        .click()
     const raw = page.getByRole('button', { name: '查看原文' })
     if (await raw.isVisible()) await raw.click()
     await expect(page.locator('pre[aria-label="SQL 代码"]')).toHaveText(example.run.sql)

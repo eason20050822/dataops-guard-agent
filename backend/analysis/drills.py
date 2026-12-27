@@ -27,7 +27,7 @@ def _contribution(title: str, rows: list[Row], group: str) -> tuple[Chart, str]:
     part = main["净额变化"]
     share = calculate("part * 100 / net", part=part, net=net)
     prefix = f"{main[group]}渠道" if group == "渠道" else str(main[group])
-    if group == "月份":
+    if group in {"月份", "日期"}:
         prefix += " "
     text = f"{prefix}净额{movement(part)}，占总体净变化的 {display(share, '%')}。"
     if share > 100:
@@ -66,15 +66,26 @@ def _describe(title: str, rows: list[Row]) -> tuple[Chart, str]:
         return table, "当前范围没有明细。"
     if len(rows) > 200:
         return table, "明细超出单次统计上限。"
-    if _text(rows, "月份") and _num(rows, *AMOUNTS):
-        peak = max(rows, key=lambda row: row["净GMV"])
-        chart = Chart(type="line", x="月份", series=AMOUNTS, unit="元", title=title)
-        return (
-            chart,
-            f"所列月份中，{peak['月份']} 的净 GMV 最高，为 {display(peak['净GMV'], '元')}。",
-        )
+    for grain in ("月份", "日期"):
+        if not (_text(rows, grain) and _num(rows, *AMOUNTS)):
+            continue
+        chart = Chart(type="line", x=grain, series=AMOUNTS, unit="元", title=title)
+        if len(rows) == 1:
+            return chart, f"当前只覆盖一个{grain}，无法比较趋势。"
+        if grain == "月份" and any(len(row[grain]) != 7 for row in rows):
+            return chart, "首尾或交界处含不完整月份，按标注日期核算，不能直接与整月比较。"
+        high = max(row["净GMV"] for row in rows)
+        leaders = [row[grain] for row in rows if row["净GMV"] == high]
+        if len(leaders) == len(rows):
+            return chart, f"所列{grain}的净 GMV 均为 {display(high, '元')}。"
+        if len(leaders) > 1:
+            return (
+                chart,
+                f"共有 {len(leaders)} 个{grain}并列最高，净 GMV 为 {display(high, '元')}。",
+            )
+        return chart, f"所列{grain}中，{leaders[0]} 的净 GMV 最高，为 {display(high, '元')}。"
     if _num(rows, "净额变化"):
-        for group in ("区域", "渠道", "月份"):
+        for group in ("区域", "渠道", "月份", "日期"):
             if _text(rows, group):
                 return _contribution(title, rows, group)
     top = _top(rows)

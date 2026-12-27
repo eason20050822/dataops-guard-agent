@@ -325,6 +325,10 @@
 .bi-insights p b.negative {
   color: var(--red);
 }
+.bi-insights .premise-note,
+.ask-page .premise-note {
+  color: #f0c08e;
+}
 .bi-insights .insight-plain {
   display: -webkit-box;
   -webkit-line-clamp: 6;

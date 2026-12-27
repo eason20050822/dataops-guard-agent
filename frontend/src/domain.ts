@@ -134,6 +134,7 @@ export interface Analysis {
   summary: string
   actions: string[]
   caveat: string
+  premise_note?: string
   bridge?: NetBridge | null
   peer?: BatchComparison | null
 }

@@ -79,7 +79,9 @@ Linux 和 macOS 可将上面 Python 路径替换为 `.venv/bin/python`，也可�
 
 打开[逐月同比](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X01)就能对照两年的净 GMV。把鼠标移到曲线上会显示本期、基期与变化率。切换[订单退款率同比](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X02)可查看百分点变化。两种图都能导出明细 CSV。[季度留存](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X06)中最后一季只覆盖 10 月和 11 月注册的用户，缺少完整观察期，基期和涨跌留空。
 
-示例问题库包含 6 个首页问题、29 个其他业务基准回放和 8 个延伸问题。可按编号 X01 至 X08 搜索延伸问题。这些延伸问题不参与 50 题计分。
+再试一个带有错误前提的问题。[最近 7 天华东净 GMV 为什么下滑？](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=X09) 在这份快照中，两个 7 天窗口的净 GMV 分别为 24,952.20 元和 39,573.10 元，实际是增长。末期订单可能仍有退款未入账。切到表格可逐日核对 14 行数据。
+
+示例问题库包含 6 个首页问题、29 个其他业务基准回放和 10 个延伸问题。可按编号 X01 至 X10 搜索延伸问题。这些延伸问题不参与 50 题计分。
 
 ## 用本机问数复核批次
 
