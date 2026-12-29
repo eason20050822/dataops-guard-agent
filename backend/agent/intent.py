@@ -162,7 +162,7 @@ def _window(q: str, metric: str) -> tuple[str, str, str]:
         raise Clarify(str(exc)) from None
 
 
-def _select_metric(q: str, matches: list[Match] | None) -> str:
+def select_metric(q: str, matches: list[Match] | None = None) -> str:
     q = measurement_text(q)
     fallback = next((m for m, pattern in _PATTERNS.items() if re.search(pattern, q)), "")
     if not matches:
@@ -269,7 +269,7 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
     metric_text = q.replace(reason_text, "") if reason_text else q
     if ticket_type:
         metric_text = metric_text.replace(ticket_type, "")
-    metric = refine_measure(metric_text, _select_metric(metric_text, matches))
+    metric = refine_measure(metric_text, select_metric(metric_text, matches))
     if (
         reason
         and re.search(r"(?:退[款货]的?)?(?:订单|单据)(?:总数|数量|数|量)|退[款货]单量", metric_text)
@@ -420,8 +420,10 @@ def parse_intent(question: str, matches: list[Match] | None = None) -> Intent:
         attr or target or comparison or dimension not in {"日期", "月份", "季度", "年份"}
     ):
         raise Clarify("并排对照请明确按日、月、季或年展示，不同时混用归因和跨期基准。")
-    if target and (metric not in EXPLAINABLE or dimension):
-        raise Clarify("指定对照期支持单项订单指标，请移除额外分组。")
+    if target and (metric not in EXPLAINABLE or dimension not in {"", "渠道", "区域"}):
+        raise Clarify("指定对照期支持单项订单指标，贡献维度可选渠道或区域。")
+    if target and ((dimension == "渠道" and channel) or (dimension == "区域" and region)):
+        raise Clarify("请移除与贡献维度相同的单值筛选。")
     attr = (
         attr
         or bool(target)

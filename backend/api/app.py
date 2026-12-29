@@ -96,7 +96,9 @@ def create_app(settings: Settings | None = None, llm: LLMClient | None = None) -
     @app.post("/api/ask")
     def ask(body: Ask) -> Run:
         agent: Agent = app.state.agent
-        return agent.ask(body.question, memory=body.memory, confirm=body.confirm)
+        return agent.ask(
+            body.question, memory=body.memory, confirm=body.confirm, session_id=body.session_id
+        )
 
     @app.post("/api/ask/stream", response_class=StreamingResponse)
     def ask_stream(body: Ask) -> StreamingResponse:

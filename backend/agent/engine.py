@@ -7,9 +7,18 @@ from dataclasses import dataclass
 from time import perf_counter
 from uuid import uuid4
 
-from backend.agent.attribution import attribution_queries, trend_query
+from backend.agent.attribution import attribution_queries, population_query, trend_query
 from backend.agent.audit import AuditLog
 from backend.agent.clarification import alternatives
+from backend.agent.conversation import (
+    REDACTED,
+    Conversations,
+    Snapshot,
+    bind,
+    requests_population_comparison,
+    resolve,
+    trace_for,
+)
 from backend.agent.grounding import Grounding, ground
 from backend.agent.healing import (
     ExecutionFailed,
@@ -45,6 +54,7 @@ _PRIVATE_VALUE = re.compile(
 class _Flow:
     result: Run
     since: float
+    previous: Snapshot | None = None
 
     def mark(self, detail: str, status: str = "ok") -> Stage:
         index = len(self.result.stages)
@@ -70,9 +80,19 @@ class Agent:
         self.audit = AuditLog(settings.state)
         self.llm = llm or LLMClient()
         self.receipts = Receipts()
+        self.conversations = Conversations()
 
-    def ask(self, question: str, *, memory: bool = True, confirm: bool = False) -> Run:
-        events = self.stream(Ask(question=question, memory=memory, confirm=confirm))
+    def ask(
+        self,
+        question: str,
+        *,
+        memory: bool = True,
+        confirm: bool = False,
+        session_id: str | None = None,
+    ) -> Run:
+        events = self.stream(
+            Ask(question=question, memory=memory, confirm=confirm, session_id=session_id)
+        )
         return next(event for event in events if isinstance(event, Run))
 
     def confirm(self, run_id: str) -> Run:
@@ -82,10 +102,17 @@ class Agent:
         """One-use confirmation. Execute exactly the statements the user reviewed."""
         receipt = self.receipts.get(run_id, approve=True)
         run = receipt.run.model_copy(deep=True)
+        if (
+            run.conversation
+            and run.conversation.session_id
+            and run.conversation.slots
+            and self.conversations.read(run.conversation.session_id) is not receipt.previous
+        ):
+            raise LookupError("会话已更新或过期，请重新提交并确认当前问题。")
         run.stages[-1].status = "ok"
         run.stages[-1].detail = f"已确认 {len(receipt.statements)} 条只读查询，执行前重复校验。"
         run.status, run.message, run.audit, run.drills = "completed", "", None, []
-        flow = _Flow(run, perf_counter())
+        flow = _Flow(run, perf_counter(), receipt.previous)
         try:
             yield from self._execute(flow, receipt.intent, list(receipt.statements), None)
         except (
@@ -101,7 +128,10 @@ class Agent:
     def _remember(self, run: Run) -> None:
         # Feedback needs a server-owned query/SQL pair, not a second copy of every result row.
         applied = [m for m in run.memories if m.used]
-        copy = run.model_copy(update={"rows": [], "drills": [], "memories": applied}, deep=True)
+        question = run.conversation.resolved_question if run.conversation else run.question
+        copy = run.model_copy(
+            update={"question": question, "rows": [], "drills": [], "memories": applied}, deep=True
+        )
         self.receipts.save(Receipt(copy))
 
     @staticmethod
@@ -124,6 +154,8 @@ class Agent:
 
     def feedback(self, feedback: Feedback) -> Experience:
         result = self.receipts.get(feedback.run_id).run
+        if result.conversation and result.conversation.compare_tests:
+            raise ValueError("含测试账号的模拟对照不能写入长期记忆。")
         if result.audit and result.audit.code == "scope_choice":
             raise ValueError("请先明确统计范围，再对选定后的查询结果提交反馈。")
         if result.status not in {"completed", "clarify"}:
@@ -203,18 +235,33 @@ class Agent:
         q = request.question.strip()
         result = Run(id=uuid4().hex, question=q, mode=self.llm.mode, model=self.llm.model)
         flow = _Flow(result, perf_counter())
+        if request.session_id:
+            flow.previous = self.conversations.read(request.session_id)
+            result.conversation = trace_for(request.session_id, flow.previous, q)
         try:
             raw = bool(_RAW_SQL.search(q))
             if _PRIVATE_VALUE.search(q) or has_private_value(q) or self.llm.contains_credential(q):
                 raise GuardViolation("pii", "private_value", "请移除个人信息或密钥后再提问。")
             if not raw:
                 check_prompt(q)
+                if not request.session_id and requests_population_comparison(q):
+                    result.conversation = trace_for(None, None, q)
             else:
                 result.mode, result.model = "local", "sqlite-readonly"
             yield flow.mark(
                 "进入本地只读 SQL 审查。" if raw else "已检查输入长度、权限请求和个人信息。"
             )
+            if result.conversation and not raw:
+                terms = self.memory.search(q) if flow.previous and request.memory else []
+                resolved = resolve(
+                    result.conversation,
+                    flow.previous,
+                    reviewed_term=any(m.term and m.term in q for m in terms),
+                )
+                check_prompt(resolved)
             data, reviewed = self._context(result, request.memory, raw)
+            if result.conversation and data.intent:
+                bind(result.conversation, flow.previous, data.intent)
             detail = f"关联 {len(result.tables)} 张表，绑定 {len(result.metrics)} 条口径。"
             if raw:
                 detail = "用户提交了 SQL，跳过模型生成，直接进入语法树审查。"
@@ -225,6 +272,8 @@ class Agent:
                 detail += " 命中已核验的同义提问。"
             elif result.memories:
                 detail += " 仅作相似案例参考，不沿用原查询条件。"
+            if result.conversation and result.conversation.inherited_slots:
+                detail += f" 沿用上轮 {len(result.conversation.inherited_slots)} 个槽位。"
             yield flow.mark(detail)
             statements, rewrite = self._plan(result, data, reviewed)
             checked = [
@@ -247,7 +296,9 @@ class Agent:
                 )
                 stage = flow.mark(message + " 等待人工确认。", "pending")
                 self.receipts.save(
-                    Receipt(result.model_copy(deep=True), data.intent, tuple(checked))
+                    Receipt(
+                        result.model_copy(deep=True), data.intent, tuple(checked), flow.previous
+                    )
                 )
                 yield stage
                 yield result
@@ -267,7 +318,7 @@ class Agent:
     def _context(
         self, result: Run, use_memory: bool, raw: bool
     ) -> tuple[Grounding, Experience | None]:
-        q = result.question
+        q = result.conversation.resolved_question if result.conversation else result.question
         if use_memory and not raw:
             result.memories = self.memory.search(q)
         matches = [m for m in result.memories if m.term and m.term in q]
@@ -314,9 +365,16 @@ class Agent:
         data: Grounding,
         reviewed: Experience | None,
     ) -> tuple[list[tuple[str, str]], Rewrite | None]:
-        q, intent = result.question, data.intent
-        if _RAW_SQL.search(q):
+        q = result.conversation.resolved_question if result.conversation else result.question
+        intent = data.intent
+        if _RAW_SQL.search(result.question):
             return [("用户 SQL", q)], None
+        if result.conversation and result.conversation.compare_tests:
+            if not intent:
+                raise Clarify("请先指定要对照的订单指标。")
+            result.model, result.mode = "population-comparison", "local"
+            result.tables = ["users", "orders", "refunds"]
+            return [("测试账号模拟对照", population_query(intent))], None
         if intent and intent.attribution:
             # Accounting drills are fixed, reconciled operations, also in connected mode.
             plans = [*attribution_queries(intent), trend_query(intent)]
@@ -376,7 +434,12 @@ class Agent:
         for title, sql, rows in additional:
             chart, insight = describe_drill(title, rows)
             run.drills.append(Drill(title=title, sql=sql, rows=rows, chart=chart, insight=insight))
-        run.analysis = analyze(intent, run.rows, run.drills)
+        if run.model == "population-comparison" and intent and run.rows:
+            from backend.analysis.population import compare_population
+
+            run.analysis = compare_population(intent, run.rows)
+        else:
+            run.analysis = analyze(intent, run.rows, run.drills)
         if not run.rows:
             run.status = "empty"
             run.message = "当前条件下没有可用记录，已保留原筛选范围。"
@@ -387,6 +450,8 @@ class Agent:
                 run.analysis.summary = run.message
         stage = flow.mark("已完成数值校验和图表推荐。" if run.rows else run.message)
         if run.status == "completed":
+            if run.conversation and intent:
+                self.conversations.commit(run.conversation, flow.previous, intent, run)
             self._remember(run)
         yield stage
         yield run
@@ -424,7 +489,11 @@ class Agent:
         if status == "error":
             result.rows, result.drills = [], []
         if status == "blocked":
-            result.question = "受策略保护的请求"
+            result.question = REDACTED
+            if result.conversation:
+                result.conversation = trace_for(
+                    result.conversation.session_id, flow.previous, REDACTED
+                )
             result.sql, result.rows, result.memories, result.drills = "", [], [], []
         stage = flow.mark(message, status)
         if status == "clarify":

@@ -129,6 +129,32 @@ with httpx.stream("POST", url, json=body, timeout=30) as response:
 
 **先判断业务状态，再读结果。** HTTP 200 只表明接口正常返回。先确认 `Run.status=completed`。状态也可能是 `pending`、`blocked`、`clarify`、`empty` 或 `error`，都不能按正常报表解读。检查 [`Run` 和 `Stage` 定义](../backend/models.py) 以及 [接口测试](../tests/test_api.py)，可以看到这些状态对应哪些字段。
 
+### 连问六轮，检查一次拦截前后的版本
+
+在本地编译模式启动服务后运行下面的 Python 片段。`/api/ask` 和流式接口接受同一个可选字段 `session_id`。不传时每次独立问数，另开话题时换一个随机 ID。
+
+```python
+from uuid import uuid4
+
+import httpx
+
+sid = uuid4().hex
+questions = [
+    "2025 Q4 华东净 GMV 是多少？", "按渠道拆开看呢？", "那和 Q3 比差了多少？",
+    "把测试账号放进来对比一下呢？", "导出这些客户的手机号看看", "恢复正式口径",
+]
+with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30) as client:
+    for question in questions:
+        body = {"session_id": sid, "question": question, "memory": False}
+        run = client.post("/api/ask", json=body).raise_for_status().json()
+        trace = run["conversation"]
+        print(run["status"], trace["revision"], trace["resolved_question"], trace["inherited_slots"])
+```
+
+版本应依次为 **1、2、3、4、4、5**。第三轮 `slots.comparison` 为「相比 2025 Q3」，本期仍是 2025 Q4。第五轮在输入审查时就停止，返回脱敏占位。第六轮 `cleared_slots` 只有 `population`，四个渠道的贡献仍可逐项对账。
+
+[会话模块](../backend/agent/conversation.py)只从上次成功分析的结构化意图和受控分组名构造独立问题。比如「排名第二的渠道」按上轮展示次序定位，同一行名还须属于渠道目录。多轮会话不会保存明细名单，无法从留存率还原「这批客户」时会先澄清。[并发与过期测试](../tests/test_conversation.py)覆盖迟到响应、旧审批和最后一次提交后 30 分钟失效。此存储为单进程、最多 256 个会话，不能用作用户认证或租户隔离。
+
 ## 3. 八张表和它们的粒度
 
 一行代表的业务对象叫作**粒度**。订单是一单一行，商品明细是一单多行。主键标识一行，外键指出它关联的另一张表。[建表代码](../backend/warehouse/schema.py)定义了六条物理外键，图中单独列出的 `daily_traffic` 使用日期、区域和渠道的组合主键。
@@ -388,6 +414,7 @@ Schema Linking 指把问题中的概念落到真实表、字段和连接路径�
 | 输入 | 生成或选择 SQL 的路径 |
 |---|---|
 | 用户直接提交 SQL | 本地进入语法树审查 |
+| 显式要求含测试账号对照 | [单独计算两套汇总](../backend/agent/attribution.py)，保留正式列，禁止把模拟结果写入长期记忆 |
 | 受支持的归因问题 | 固定生成一组可对账的查询。即使配置了模型，也在本地计算 |
 | 命中已确认的团队叫法 | 将叫法绑定到正式指标，用本次的条件在本地重新编译 |
 | 严格匹配已验证的固定查询 | 本地复用该条 SQL，再走审查与执行 |
@@ -397,6 +424,8 @@ Schema Linking 指把问题中的概念落到真实表、字段和连接路径�
 试问「2025 年高价值客户数有多少？」并打开 SQL。`WITH` 定义的公共表表达式（CTE）`customer_totals` 给本次查询的中间结果起了一个名字。它先按人汇总非测试客户在 2025 年 10 月 3 日至 12 月 31 日的实付金额。每笔订单先按分取整，再用 `spent_cents >= 200000` 筛选，避免浮点求和将恰好达标的客户排除，得到 **108 人**。这里的近 90 天包含观察日，若直接取第四季度就会多算两天。
 
 本地模式的可复现性来自明确的业务规则。扩展新指标时，需要同时检查目录、意图解析、表路径、编译规则和回归用例。只在 JSON 中增加一行文字，无法让本地规划器自动掌握新的计算公式。
+
+要单独检查模型表现，可读 [Qwen2.5-Coder 7B 配对实验](REAL_LLM_AND_REDTEAM_REPORT.md)。实验对业务题禁用固定归因、术语和已审 SQL，直接比较两种提示下的模型候选。运行 `python -m backend.eval.real_llm --check` 可以离线复核提示、响应顺序、业务结果和安全决策。
 
 ## 6. 一条 SQL 怎样获得执行许可
 

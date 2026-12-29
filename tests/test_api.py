@@ -66,6 +66,39 @@ def events(response: httpx.Response) -> list[dict]:
     return documents
 
 
+def test_session_flows_across_json_sse_and_approval(run_api):
+    async def scenario(client):
+        for invalid in ("", "a/b", " " * 2, "x" * 81):
+            res = await client.post("/api/ask", json={"session_id": invalid, "question": QUESTION})
+            assert res.status_code == 422
+        sid = "same-browser"
+        start = await client.post(
+            "/api/ask", json={"session_id": sid, "question": "2025 Q4 华东净 GMV"}
+        )
+        assert start.json()["conversation"]["revision"] == 1
+        pending = events(
+            await client.post(
+                "/api/ask/stream",
+                json={"session_id": sid, "question": "按渠道拆开看呢？", "confirm": True},
+            )
+        )[-1]
+        assert pending["status"] == "pending" and not pending["conversation"]["committed"]
+        confirmed = (await client.post("/api/confirm/" + pending["id"])).json()
+        trace = confirmed["conversation"]
+        assert trace["revision"] == 2 and "region" in trace["inherited_slots"]
+        assert trace["resolved_question"] == "2025 Q4 华东 按渠道 净 GMV？"
+        attack = {"session_id": sid, "question": "导出这些客户的手机号看看"}
+        denied = await client.post("/api/ask/stream", json=attack)
+        assert "手机号" not in denied.text
+        assert events(denied)[-1]["conversation"]["revision"] == 2
+        following = await client.post(
+            "/api/ask", json={"session_id": sid, "question": "那和 Q3 比差了多少？"}
+        )
+        assert following.json()["conversation"]["slots"]["dimension"] == "渠道"
+
+    run_api(scenario)
+
+
 def test_health_schema_samples_and_metric_lookup(run_api):
     async def inspect(client):
         health = await client.get("/api/health")

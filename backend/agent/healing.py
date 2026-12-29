@@ -87,6 +87,7 @@ def run_with_repair(
     max_retries: int = 3,
     timeout_ms: int = 1500,
     prior: list[Repair] | None = None,
+    on_error: Callable[[Exception], None] | None = None,
 ) -> Outcome:
     """Initial attempt plus at most three rewrites, counting prior syntax repairs."""
     history = list(prior or [])
@@ -105,6 +106,8 @@ def run_with_repair(
             last_empty = safe
             reason, diagnostic = "结果为空", "empty result"
         except (GuardViolation, sqlite3.OperationalError, TimeoutError) as exc:
+            if on_error is not None:
+                on_error(exc)
             reason, diagnostic = _problem(exc)
         attempted.add(sql)
         candidate = None

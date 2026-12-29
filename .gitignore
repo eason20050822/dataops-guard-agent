@@ -5,6 +5,7 @@
 *.sqlite*
 *.db
 *.db-*
+*.gguf
 *.py[cod]
 __pycache__/
 *.log

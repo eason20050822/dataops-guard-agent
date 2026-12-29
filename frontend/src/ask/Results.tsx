@@ -287,6 +287,7 @@ export default function Results({
   notify,
   onConfirm,
   confirming,
+  recorded = false,
 }: {
   run: Run
   memories: Experience[]
@@ -299,6 +300,7 @@ export default function Results({
   notify: (message: string) => void
   onConfirm: () => void
   confirming: boolean
+  recorded?: boolean
 }) {
   const initial = run.drills.findIndex((d) => d.title === '逐月拆解' || d.title === '逐日拆解')
   const [selected, setSelected] = useState(
@@ -311,7 +313,9 @@ export default function Results({
     requestAnimationFrame(() => visualization.current?.focusView())
   }
   const [justBound, setJustBound] = useState(false)
-  const saved = memories.find((m) => m.question === run.question)
+  const saved = memories.find(
+    (m) => m.question === (run.conversation?.resolved_question ?? run.question),
+  )
   const views = useMemo(() => evidenceViews(run), [run])
   const sqlIndex = views[selected]?.sourceIndex ?? 0
   const evidence = <Evidence metrics={metrics} run={run} notify={notify} selected={sqlIndex} />
@@ -323,20 +327,21 @@ export default function Results({
       ? '已复用 SQL'
       : run.mode === 'remote'
         ? run.model
-        : source === 'demo'
+        : recorded || source === 'demo'
           ? '回放记录'
           : '本机执行'
-  const review = (
-    <Review
-      run={run}
-      saved={saved}
-      metrics={metrics}
-      memoryEnabled={memoryEnabled}
-      onBound={() => setJustBound(true)}
-      onFeedback={onFeedback}
-      notify={notify}
-    />
-  )
+  const review =
+    recorded || run.conversation?.compare_tests ? null : (
+      <Review
+        run={run}
+        saved={saved}
+        metrics={metrics}
+        memoryEnabled={memoryEnabled}
+        onBound={() => setJustBound(true)}
+        onFeedback={onFeedback}
+        notify={notify}
+      />
+    )
   return (
     <>
       {justBound && saved?.term ? (

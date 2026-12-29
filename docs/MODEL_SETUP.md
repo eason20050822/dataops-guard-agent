@@ -2,6 +2,8 @@
 
 **先跑项目可以跳过所有密钥配置。** 默认 `auto` 且 `DATAOPS_API_KEY` 为空时，系统用本地 SQL 编译器执行真实 SQLite 查询。[公开控制台](https://eason20050822.github.io/dataops-guard-agent/#/ask) 只回放已录制结果，切换模型请使用本机版。
 
+若只想复核本机 7B 模型在 25 对问题上的表现，先读[配对实验报告](REAL_LLM_AND_REDTEAM_REPORT.md)。`python -m backend.eval.real_llm --check` 使用留存响应重新计分。重新推理需另备匹配的 GGUF 和推理程序，按报告末尾命令启动临时服务。
+
 ## 1. 选择运行方式
 
 | 目标 | `DATAOPS_LLM_MODE` | `DATAOPS_API_KEY` | 问数行为 |
@@ -64,6 +66,7 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/health' |
 
 模型请求包含固定的 SQL 生成指令、当前问题、公开表结构、已检索的口径与过滤要求。若开启记忆，可能附带一条相关的已审核 SQL。因执行问题重试时还可能发送上次 SQL 和简化诊断。系统不主动附带结果行、样本数据、用户反馈备注或原始数据库异常。问题及 SQL 字面量本身仍可能含有业务信息，**只使用允许传给所选服务的内容**。[上下文构造](../backend/agent/grounding.py) · [自愈边界](../backend/agent/healing.py)
 
+- 传入 `session_id` 后，模型看到的是本轮改写后的独立问题，其中可能带有之前确定的范围、分组名和过滤条件。会话标识与完整历史不会作为提示发送。[多轮示例](ARCHITECTURE_AND_WALKTHROUGH.md#连问六轮检查一次拦截前后的版本)
 - 配置的密钥通过 `Authorization` 请求头发送。后端拒绝包含该凭据的输入。浏览器只连接本机 API。
 - 发给模型的是 `stream=false` 请求。页面看到的 SSE 记录由 FastAPI 按五阶段推送。OpenAI 官方接口使用 `max_completion_tokens=2048`，省略 `temperature`，`gpt-6-luna` 另传 `reasoning_effort=none`。[Chat Completions 参数](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [Luna 模型支持](https://developers.openai.com/api/docs/models/gpt-6-luna)
 - 其他兼容服务使用 `temperature=0` 和 `max_tokens=2048`。部分模型会忽略采样参数，例如 DeepSeek 的思考模式。模型生成仍可能有差异。[DeepSeek 请求参数](https://api-docs.deepseek.com/api/create-chat-completion/)

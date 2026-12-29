@@ -154,9 +154,12 @@ def _encode(data) -> str:
 def _stable(name: str, data) -> str:
     """Compare only validated run metadata loosely. Business columns always matter."""
     body = deepcopy(data)
-    if name == "eval":
+    if name in {"eval", "real-llm"}:
         return _encode(body)
-    entries = body if name == "library" else [*body["examples"], *body["attacks"]]
+    if name == "conversations":
+        entries = [step for group in body for step in group["turns"]]
+    else:
+        entries = body if name == "library" else [*body["examples"], *body["attacks"]]
     seen = set()
     for item in entries:
         run = item["run"]

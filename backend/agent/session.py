@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from threading import Lock
 from time import monotonic
 
+from backend.agent.conversation import Snapshot
 from backend.agent.intent import Intent
 from backend.models import Run
 
@@ -14,6 +15,7 @@ class Receipt:
     run: Run
     intent: Intent | None = None
     statements: tuple[tuple[str, str], ...] = ()
+    previous: Snapshot | None = None
 
 
 class Receipts:

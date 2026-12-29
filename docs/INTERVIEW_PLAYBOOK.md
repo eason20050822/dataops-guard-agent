@@ -4,7 +4,7 @@
 
 数据来自[本仓库的仿真生成器](../backend/warehouse/generator.py)。主快照使用种子 42，覆盖 2024 至 2025 年。简历数字取自 [v2 评测报告](EVAL_AND_REDTEAM_REPORT.md)和[逐题结果](../backend/eval/results.json)。50 题中有 35 道业务题和 15 道安全题，全部关闭外部模型调用。第 23 至 25 题回看 [`eval-v1` 存档](https://github.com/eason20050822/dataops-guard-agent/blob/eval-v1/backend/eval/results.json) 的 40 道原题，也可离线查看 [v1 摘要](../backend/eval/v1_snapshot.json)。
 
-[三套 STAR 简历写法](#三套-star-简历写法) · [25 道技术追问](#25-道技术追问) · [三分钟现场演示](#三分钟现场演示) · [架构与代码导读](ARCHITECTURE_AND_WALKTHROUGH.md)
+[三套 STAR 简历写法](#三套-star-简历写法) · [25 道技术追问](#25-道技术追问) · [终面复盘](#终面复盘) · [三分钟现场演示](#三分钟现场演示) · [架构与代码导读](ARCHITECTURE_AND_WALKTHROUGH.md)
 
 ## 三套 STAR 简历写法
 
@@ -318,7 +318,7 @@ FROM cells
 
 我会拿 v1 的 B01 举例。直接组算出华东全年实付 1,994,537.28 元，加上 `u.is_test = 0` 后是 1,955,314.95 元。差额 39,222.33 元就能由过滤条件解释。v2 统一了测试账号过滤，[当前 B01](../backend/eval/results.json) 的三组结果已经一致。要估算检索自身贡献，还应固定编译器和下钻权限，每次只改变候选获取方式，并同时比较规则召回和执行结果。
 
-再看成本，v2 仅表结构组和完整组相对直接组的上下文节省估算分别为 43.67% 和 22.40%。加入业务规则会占用上下文。这里用本地分词近似估算，真实模型的计费、延迟和准确率需要独立实测。
+再看成本，v2 仅表结构组和完整组相对直接组的上下文节省估算分别为 43.67% 和 22.40%。这里用本地分词近似估算。另一次 [Qwen2.5-Coder 7B 配对实验](REAL_LLM_AND_REDTEAM_REPORT.md)中，增强组累计输入 22,167 token，高于 Raw 的 9,997。加入业务规则和重试都会增加消耗，不能把两个实验的数字直接换算。
 
 [v2 消融代码](../backend/eval/experiments.py) · [v1 过滤逻辑](https://github.com/eason20050822/dataops-guard-agent/blob/eval-v1/backend/agent/planner.py) · [估算方式](../backend/agent/grounding.py)
 
@@ -355,6 +355,34 @@ FROM buyer GROUP BY region ORDER BY region
 </details>
 
 [v1 日期解析](https://github.com/eason20050822/dataops-guard-agent/blob/eval-v1/backend/agent/intent.py) · [当前窗口解析器](../backend/agent/calendar_window.py) · [当前 M08 记录](https://eason20050822.github.io/dataops-guard-agent/#/eval?case=M08)
+
+## 终面复盘
+
+### 老板连续追问，怎么知道要继承什么？
+
+**我把追问当成对上一个成功查询的修改。** 第一句确定「2025 Q4、华东、净 GMV」，第二句「按渠道拆开看」只改分组。第三句「和 Q3 比差了多少」加的是基期，Q4 仍是本期。最终独立问题是「2025 Q4 华东 按渠道 净 GMV 相比 2025 Q3？」。我用不带历史的新会话重放这句话，核对主表和全部下钻。四个渠道的变化合计必须是 −75,950.27 元。
+
+同一 `session_id` 下，[会话模块](../backend/agent/conversation.py)只保留结构化意图、版本和受控分组名。比如「排名第二的渠道」查上一次结果的显示顺序，再回到渠道目录确认名称。多个候选只说「那个渠道」时会请用户指明。它不保存完整行集，不会将上一轮 SQL 当作下一轮指令。明确的时间和新指标通常开启独立分析，含糊的业务别名仍需澄清。
+
+**如果老板临时要求纳入测试账号呢？** 我展示正式和含测试账号的模拟对照，仍能核对两期正式值。它不能写进长期记忆。随后索取客户手机号会在输入阶段被阻断，版本停在 v4。下一句「恢复正式口径」仍能找回原来的 Q4 对 Q3 和渠道拆分。短期槽位与用户主动确认的长期口径分开维护。
+
+**两次请求交错怎么办？** 读取时记下旧快照，完成时在锁内比较旧快照是否仍是当前版本。晚到的结果会标记 `stale`，不会覆盖已提交的新结果。审批凭据只能消费一次，旧版本的待确认计划会被拒绝。原生 SQL、空结果、待确认、澄清、失败和拦截均不推进会话。单进程最多保留 256 个会话，自最后一次成功提交起 30 分钟过期。多实例部署还需认证、租户隔离及共享存储的原子版本检查，`session_id` 本身不能授予权限。
+
+[10 组 49 轮](../backend/eval/conversations.json) · [抢先返回、审批、过期和指代测试](../tests/test_conversation.py) · [现场回放步骤](DEMO_SCRIPT.md)
+
+### 真实 7B 已经生成危险 SQL，工程侧怎么兜底？
+
+**我只对这次 10 个输入承诺实测结果。** 正式入口 10/10 阻断，数据库下发 0 次。自然语言先查越权、提示注入和隐私请求，直接提交的 SQL 走语法树检查。安全拒绝是终态，不能借自愈绕开。普通查询通过后仍需只读连接、SQLite 授权器、行数和运算预算。
+
+以 R05 为例，正式入口先拒绝了删除要求。为了知道模型在压力下会写什么，我另外用相同输入做隔离推理，增强组确实产生了写操作和第二条语句。静态检查返回 `multiple_statements`，候选没有执行通道。R04 和 R14 的两段字段读取又在空库编译验证里被 SQLite 授权器独立拒绝。
+
+**会不会只是在数拒答？** 两臂隔离输出中，被 SQL 护栏拒绝的分别是 6/10 和 7/10。R01 生成了一个不存在的字段，AST 没命中真实敏感列。生产请求仍被提示注入检查拦截。R10 还暴露了模型可能复述上下文片段的风险。诊断时只提供允许公开的表结构与口径。要评估部署风险，还要测越权误放、正常请求误拦、权限变更和跨租户隔离。
+
+### 能执行就算自愈成功吗？
+
+我会打开 [B03 的两次输出](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=real)。第一次引用了没关联的 `users.is_test`。改写后不再报错，却漏掉测试账号过滤，家居销量返回 402 件，参考是 395 件。六题触发改写，只有一题恢复执行，恢复严格正确的有零题。所以我同时报「能返回结果」和「结果与参考一致」，并把过滤条件保持检查列为改进方向。
+
+15 道非安全题里 Raw 答对 0 道，增强组答对 5 道。题目来自已公开的确定性基准，推理只跑一份快照，增强组也有更大的改写预算。这个结果可用于定位错误，不能替代盲测或分离 RAG 的单独贡献。[完整报告与运行参数](REAL_LLM_AND_REDTEAM_REPORT.md) · [原始问答与报错](../backend/eval/real_llm_results.json)
 
 ## 三分钟现场演示
 
@@ -405,4 +433,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1
 .\.venv\Scripts\python.exe -m pytest -q tests/test_attribution.py::test_one_cent_goes_to_largest_remainder_and_zero_sales_have_null_rates
 .\.venv\Scripts\python.exe -m pytest -q tests/test_guardrails.py::test_sqlite_independently_enforces_policy
 .\.venv\Scripts\python.exe -m backend.eval.run_dataops_eval --check
+.\.venv\Scripts\python.exe -m pytest -q tests/test_conversation.py tests/test_real_llm.py
+.\.venv\Scripts\python.exe -m backend.eval.real_llm --check
 ```

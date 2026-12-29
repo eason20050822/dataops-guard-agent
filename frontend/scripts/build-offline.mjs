@@ -36,7 +36,7 @@ for (const [, url] of style.source.matchAll(/url\(\s*["']?([^"')]+)/gi)) {
 
 // Only published recordings belong here. Never let a captured question close a script tag.
 const records = []
-for (const name of ['demo', 'library', 'eval']) {
+for (const name of ['demo', 'library', 'eval', 'conversations', 'real-llm']) {
   const data = JSON.parse(await read(`public/data/${name}.json`))
   const json = JSON.stringify(data).replaceAll('<', '\\u003c')
   records.push(`<script type="application/json" id="replay-${name}">${json}</script>`)

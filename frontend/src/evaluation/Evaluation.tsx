@@ -4,6 +4,7 @@ import type { Report } from '../domain'
 import Cases from './Cases'
 import Comparison from './Comparison'
 import Retrieval from './Retrieval'
+import RealLLM from './RealLLM'
 import { fraction, measures, models, percent, type EvaluationProps } from './metrics'
 import './evaluation.css'
 
@@ -54,10 +55,31 @@ function Method({ report }: { report: Report }) {
   )
 }
 
-export default function Evaluation(props: EvaluationProps) {
+export default function Evaluation({ real, ...props }: EvaluationProps & { real: boolean }) {
   const { report } = props
   const [methodOpen, setMethodOpen] = useState(false)
   const full = report.architectures.find((a) => a.id === 'full')
+  const switcher = (
+    <div className="ev-mode" role="group" aria-label="评测视图">
+      <button
+        aria-pressed={!real}
+        onClick={() => {
+          location.hash = '/eval'
+        }}
+      >
+        离线基准 · {report.cases.length} 题
+      </button>
+      <button
+        aria-pressed={real}
+        onClick={() => {
+          location.hash = '/eval?tab=real'
+        }}
+      >
+        真模型实弹 &amp; 红队攻防
+      </button>
+    </div>
+  )
+  if (real) return <RealLLM switcher={switcher} />
 
   return (
     <div className="ev-page">
@@ -95,6 +117,7 @@ export default function Evaluation(props: EvaluationProps) {
           </button>
         </div>
       </header>
+      {switcher}
       {methodOpen && <Method report={report} />}
       {full && (
         <dl className="surface ev-kpis" aria-label="完整架构评测结果">

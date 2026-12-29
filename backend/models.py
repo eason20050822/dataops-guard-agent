@@ -31,6 +31,22 @@ class Ask(Contract):
     question: str = Field(min_length=1, max_length=16384)
     memory: bool = True
     confirm: bool = False
+    session_id: str | None = Field(None, pattern=r"^[A-Za-z0-9_-]{1,80}$")
+
+
+class ConversationTrace(Contract):
+    session_id: str | None
+    resolved_question: str
+    base_revision: int = 0
+    revision: int = 0
+    committed: bool = False
+    stale: bool = False
+    compare_tests: bool = False
+    referenced_entity: str = Field("", exclude_if=lambda value: not value)
+    slots: dict[str, str] = Field(default_factory=dict)
+    inherited_slots: list[str] = Field(default_factory=list)
+    overridden_slots: list[str] = Field(default_factory=list)
+    cleared_slots: list[str] = Field(default_factory=list)
 
 
 class Feedback(Contract):
@@ -176,6 +192,7 @@ class Alternative(Contract):
 class Run(Contract):
     id: str
     question: str
+    conversation: ConversationTrace | None = Field(None, exclude_if=lambda v: v is None)
     mode: Literal["local", "remote"]
     model: str
     status: Literal["completed", "blocked", "pending", "error", "clarify", "empty"] = "completed"

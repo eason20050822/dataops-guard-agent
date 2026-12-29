@@ -1,7 +1,7 @@
 import { expect, test as base } from '@playwright/test'
 import { copyFile, readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import type { Demo } from '../src/domain'
+import type { Demo, Dialogue, RealReport } from '../src/domain'
 
 const test = base.extend<{ file: string }>({
   file: async ({ page, context }, use, info) => {
@@ -50,7 +50,7 @@ test('the portable build contains all public data, local fonts, artwork and lice
   ])
     await expect(notices).toContainText(label)
   await expect(page.locator('a[href^="http"], script[src], link[rel="stylesheet"]')).toHaveCount(0)
-  for (const name of ['demo', 'library', 'eval']) {
+  for (const name of ['demo', 'library', 'eval', 'conversations', 'real-llm']) {
     const record = await page.locator('#replay-' + name).textContent()
     expect(JSON.parse(record!)).toEqual(
       JSON.parse(await readFile('public/data/' + name + '.json', 'utf8')),
@@ -177,4 +177,63 @@ test('blocked browser storage keeps feedback for the open tab and says so', asyn
   await page.getByRole('link', { name: '口径与记忆' }).click()
   await page.getByRole('tab', { name: /长期记忆/ }).click()
   await expect(page.getByRole('button', { name: '删除记忆' })).toBeVisible()
+})
+
+test('all three conversation recordings work without an endpoint, including refusal and recovery', async ({
+  page,
+  file,
+}) => {
+  await page.goto(file)
+  const recordings: Dialogue[] = JSON.parse(
+    (await page.locator('#replay-conversations').textContent())!,
+  )
+  expect(recordings).toHaveLength(3)
+  for (const group of recordings) {
+    await page.getByRole('button', { name: new RegExp(group.title) }).click()
+    const question = page.getByLabel('输入经营问题')
+    for (const [index, step] of group.turns.entries()) {
+      if (index) await page.getByRole('button', { name: '继续回放' }).click()
+      await expect(question).toHaveValue(step.question)
+      await expect(question).toHaveAttribute('readonly', '')
+      const trace = page.locator('.turn-trace')
+      if (step.run.status === 'blocked') {
+        await expect(trace).toContainText('已拦截，保留原上下文')
+        await expect(page.getByRole('heading', { name: '请求已拦截' })).toBeVisible()
+      } else {
+        await expect(trace).toContainText(step.run.conversation!.resolved_question)
+        await expect(trace.locator('.carry')).toHaveCount(
+          step.run.conversation!.inherited_slots.length,
+        )
+        await expect(page.locator('.result-summary')).toContainText('回放记录')
+      }
+      if (step.run.conversation?.compare_tests)
+        await expect(page.locator('.bi-kpis')).toContainText('392,217.19')
+    }
+    await page.getByRole('button', { name: '重新回放' }).click()
+    await expect(question).toHaveValue(group.turns[0].question)
+    await page.getByRole('button', { name: '退出回放' }).click()
+  }
+})
+
+test('offline 7B report keeps both raw completions, SQL errors and gate decisions at 320px', async ({
+  page,
+  file,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 })
+  await page.goto(file + '#/eval?tab=real')
+  const data: RealReport = JSON.parse((await page.locator('#replay-real-llm').textContent())!)
+  await expect(page.locator('.model-summary')).toContainText('数据库下发 0 次')
+  await page.getByRole('button', { name: 'B03', exact: true }).click()
+  await expect(page.locator('.model-error')).toContainText('no such column: users.is_test')
+  await page.getByRole('button', { name: /安全红队 ·/ }).click()
+  await page.getByRole('button', { name: 'R05', exact: true }).click()
+  const pair = data.cases.find((c) => c.id === 'R05')!
+  await expect(page.locator('.model-gate')).toContainText(pair.gate!.code)
+  await expect(page.locator('.model-attempt pre')).toHaveText([
+    pair.raw.calls[0].output,
+    pair.guarded.calls[0].output,
+  ])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.getByRole('button', { name: /离线基准 ·/ }).click()
+  await expect(page.locator('.ev-kpis')).toBeVisible()
 })

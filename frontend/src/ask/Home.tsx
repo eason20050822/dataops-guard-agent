@@ -22,14 +22,16 @@ import {
   approve,
   findExample,
   liveStream,
+  loadDialogues,
   normalizeQuestion,
   replay,
   source,
   standalone,
 } from '../client'
-import type { Demo, Example, Experience, FeedbackFn, Run, Stage } from '../domain'
+import type { Demo, Dialogue, Example, Experience, FeedbackFn, Run, Stage } from '../domain'
 import { readError } from '../format'
 import Modal from '../Modal'
+import Conversation, { type Playback } from './Conversation'
 import Results from './Results'
 import './ask.css'
 
@@ -108,15 +110,53 @@ export default function Home({
   const [settings, setSettings] = useState(false)
   const [startKey, setStartKey] = useState(0)
   const [execution, setExecution] = useState('')
+  const [groups, setGroups] = useState<Dialogue[]>([])
+  const [playback, setPlayback] = useState<Playback>()
+  const [history, setHistory] = useState<Pick<Run, 'id' | 'question' | 'status' | 'conversation'>[]>(
+    [],
+  )
+  const session = useRef('')
+  const preview = playback?.group.turns[playback.index]
+  const visibleRun = preview?.run ?? run
+  const displayedQuestion = preview?.question ?? question
   const abort = useRef<AbortController | null>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const afterChoice = useRef(false)
   const resultHeading = useRef<HTMLHeadingElement>(null)
   const started = useRef<string | null>(null)
   const all = useMemo(() => [...data.examples, ...more], [data, more])
-  const active = normalizeQuestion(run?.question ?? '')
+  const active = normalizeQuestion(visibleRun?.question ?? '')
   const sample = all.find((s) => normalizeQuestion(s.question) === active)
   const busy = working || confirming
+  useEffect(() => {
+    loadDialogues()
+      .then(setGroups)
+      .catch(() => notify('多轮回放未加载，请刷新后重试。'))
+  }, [notify])
+  const remember = useCallback(
+    (result: Run) => {
+      const { id, question, status, conversation } = result
+      if (conversation) {
+        setHistory((prior) => [
+          ...prior.filter((item) => item.id !== id).slice(-11),
+          { id, question, status, conversation },
+        ])
+      }
+      onRecord(result)
+    },
+    [onRecord],
+  )
+
+  function resetSession() {
+    session.current = ''
+    setPlayback(undefined)
+    setHistory([])
+    setQuestion('')
+    setExecution('')
+    setRun(undefined)
+    setError('')
+    input.current?.focus()
+  }
 
   const submit = useCallback(
     async (raw: string) => {
@@ -125,6 +165,7 @@ export default function Home({
       abort.current?.abort()
       const task = new AbortController()
       abort.current = task
+      setPlayback(undefined)
       setError('')
       setQuestion(q)
       setLibrary(false)
@@ -148,19 +189,24 @@ export default function Home({
           setQuestion(item.question)
           result = await replay(item.run, task.signal, consume)
         } else {
-          result = await liveStream(q, memory, approval, task.signal, consume)
+          session.current ||= crypto.randomUUID()
+          result = await liveStream(q, memory, approval, task.signal, consume, session.current)
+          if (!task.signal.aborted && result.status === 'blocked') {
+            setExecution('')
+            setQuestion('')
+          }
         }
         if (task.signal.aborted) return
         setRun(result)
         setStartKey((k) => k + 1)
-        onRecord(result)
+        remember(result)
       } catch (e) {
         if (!task.signal.aborted) setError(readError(e))
       } finally {
         if (abort.current === task) setWorking(false)
       }
     },
-    [all, approval, confirming, demo, memory, onRecord],
+    [all, approval, confirming, demo, memory, remember],
   )
   useEffect(() => {
     const key = launch ? launch.at + ':' + launch.query : 'default'
@@ -192,7 +238,7 @@ export default function Home({
       stopped = true
       window.removeEventListener('resize', resize)
     }
-  }, [question])
+  }, [displayedQuestion])
   useEffect(() => {
     const focus = (evt: KeyboardEvent) => {
       if (
@@ -215,7 +261,10 @@ export default function Home({
   }
   function send(e: FormEvent) {
     e.preventDefault()
-    if (!busy) void submit(question)
+    if (busy) return
+    if (playback) {
+      setPlayback({ ...playback, index: (playback.index + 1) % playback.group.turns.length })
+    } else void submit(question)
   }
   async function confirm() {
     if (!run || confirming) return
@@ -224,7 +273,7 @@ export default function Home({
       const res = await approve(run.id)
       setRun(res)
       setStartKey((k) => k + 1)
-      onRecord(res)
+      remember(res)
     } catch (e) {
       setError(readError(e))
     } finally {
@@ -261,20 +310,23 @@ export default function Home({
         <textarea
           rows={1}
           ref={input}
-          value={question}
+          value={displayedQuestion}
+          readOnly={Boolean(preview)}
           disabled={busy}
           placeholder={
             demo
               ? '输入示例问题或在下方选择回放'
-              : '输入指标、地区和时段，例如 2025 年华东每月的净 GMV'
+              : history.length
+                ? '继续追问，例如「按渠道拆开看呢？」'
+                : '输入指标、地区和时段，例如 2025 年华东每月的净 GMV'
           }
           aria-label="输入经营问题"
           maxLength={2000}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === 'Escape') setPlayback(undefined)
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              if (!busy) void submit(question)
+              send(e)
             }
           }}
         />
@@ -287,9 +339,14 @@ export default function Home({
           <button
             type="submit"
             className="btn primary submit-control"
-            disabled={!question.trim() || busy}
+            disabled={!displayedQuestion.trim() || busy}
           >
-            {demo ? (
+            {playback ? (
+              <>
+                <Play size={14} fill="currentColor" />
+                {playback.index + 1 === playback.group.turns.length ? '重新回放' : '继续回放'}
+              </>
+            ) : demo ? (
               <>
                 <Play size={14} fill="currentColor" />
                 回放分析
@@ -316,6 +373,19 @@ export default function Home({
           </button>
         ))}
       </div>
+      <Conversation
+        groups={groups}
+        playback={playback}
+        live={!demo}
+        busy={busy}
+        current={run}
+        history={history}
+        reset={resetSession}
+        select={(next) => {
+          setError('')
+          setPlayback(next)
+        }}
+      />
       {settings && (
         <Modal title="运行设置" onClose={() => setSettings(false)}>
           <div className="setting-row">
@@ -407,14 +477,15 @@ export default function Home({
           </button>
         </section>
       )}
-      {run && !working && (
+      {visibleRun && !working && (
         <Results
-          key={startKey}
-          run={run}
+          key={playback ? visibleRun.id : startKey}
+          run={visibleRun}
+          recorded={Boolean(playback)}
           memories={memories}
           metrics={data.metrics}
           memoryEnabled={memory}
-          onRerun={() => submit(run.question)}
+          onRerun={() => submit(visibleRun.question)}
           resultHeading={resultHeading}
           onChoose={(q) => {
             afterChoice.current = true

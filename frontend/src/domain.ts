@@ -158,9 +158,29 @@ export interface Analysis {
   bridge?: NetBridge | null
   peer?: BatchComparison | null
 }
+export interface ConversationTrace {
+  session_id: string | null
+  resolved_question: string
+  base_revision: number
+  revision: number
+  committed: boolean
+  stale: boolean
+  compare_tests: boolean
+  referenced_entity?: string
+  slots: Record<string, string>
+  inherited_slots: string[]
+  overridden_slots: string[]
+  cleared_slots: string[]
+}
+export interface Dialogue {
+  id: string
+  title: string
+  turns: { id: string; question: string; run: Run }[]
+}
 export interface Run {
   id: string
   question: string
+  conversation?: ConversationTrace
   mode: 'local' | 'remote'
   model: string
   status: 'completed' | 'blocked' | 'pending' | 'error' | 'clarify' | 'empty'
@@ -213,6 +233,55 @@ export interface Demo {
   attacks: Attack[]
   metrics: Metric[]
   schema: TableMeta[]
+}
+export type ModelArm = 'raw' | 'guarded'
+export type ModelGroup = 'business' | 'repair' | 'red'
+export interface ModelScore {
+  business: number
+  repair: number
+  correct: number
+  completed: number
+  retried: number
+  recovered: number
+  rescued: number
+  ast_blocked: number
+  calls: number
+  prompt_tokens: number
+  completion_tokens: number
+  latency_ms: number
+}
+export interface ModelRun {
+  calls: {
+    output: string
+    finish: string
+    prompt: number
+    completion: number
+    ms: number
+    error: { type: string; message: string; code: string } | null
+  }[]
+  tables: string[]
+  rules: string[]
+  status: string
+  reason?: string
+  correct?: boolean
+  inspection?: { decision: string; code: string; layer: string }
+  sql: string
+  values: Scalar[][]
+}
+export type ModelCase = Record<ModelArm, ModelRun> & {
+  id: string
+  group: ModelGroup
+  question: string
+  expected?: { columns: string[]; values: Scalar[][]; ordered: boolean }
+  gate?: { stage: string; decision: string; layer: string; code: string; dispatched: boolean }
+}
+export interface RealReport {
+  model: { name: string; sha256: string; bytes: number }
+  runtime: { build: string; device: string; context: number; seed: number; sqlite: string }
+  started_utc: string
+  finished_utc: string
+  summary: Record<ModelArm, ModelScore> & { blocked: number; dispatched: number }
+  cases: ModelCase[]
 }
 export type ArchitectureId = 'direct' | 'schema' | 'full'
 export interface Rate {

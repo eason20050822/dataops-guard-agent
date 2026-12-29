@@ -249,8 +249,10 @@ export default function App() {
   const record = useCallback((r: Run) => {
     if (r.audit)
       setAudit((prev) => [r.audit!, ...prev.filter((a) => a.id !== r.audit!.id)].slice(0, 50))
-    if (r.status === 'completed')
-      setRecent((prev) => [r.question, ...prev.filter((q) => q !== r.question)].slice(0, 5))
+    if (r.status === 'completed') {
+      const query = r.conversation?.resolved_question ?? r.question
+      setRecent((prev) => [query, ...prev.filter((q) => q !== query)].slice(0, 5))
+    }
   }, [])
   function saveNotes(next: Experience[], message: string) {
     setMemories(next)
@@ -489,6 +491,7 @@ export default function App() {
               (report ? (
                 <Evaluation
                   report={report}
+                  real={tab === 'real'}
                   onAsk={requestOpen}
                   onSecurity={(id) => {
                     location.hash = '/security?case=' + encodeURIComponent(id)

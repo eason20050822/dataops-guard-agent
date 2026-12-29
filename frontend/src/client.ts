@@ -2,11 +2,13 @@ import type {
   Attack,
   Audit,
   Demo,
+  Dialogue,
   Example,
   Experience,
   Feedback,
   Health,
   Metric,
+  RealReport,
   Report,
   Run,
   Source,
@@ -62,7 +64,9 @@ function post<T>(path: string, body: unknown) {
   })
 }
 
-async function asset<T>(name: 'demo' | 'library' | 'eval'): Promise<T> {
+async function asset<T>(
+  name: 'demo' | 'library' | 'eval' | 'conversations' | 'real-llm',
+): Promise<T> {
   if (standalone) {
     const record = document.getElementById('replay-' + name)?.textContent
     if (!record) throw new Error('离线文件缺少数据，请重新下载完整的 HTML。')
@@ -85,6 +89,8 @@ export async function boot(): Promise<Demo> {
 
 export const loadReport = () => (source === 'demo' ? asset<Report>('eval') : request<Report>('/eval'))
 export const loadLibrary = () => asset<Example[]>('library')
+export const loadDialogues = () => asset<Dialogue[]>('conversations')
+export const loadRealReport = () => asset<RealReport>('real-llm')
 export const loadAudit = () => request<Audit[]>('/audit')
 export const approve = (id: string) => post<Run>('/confirm/' + encodeURIComponent(id), {})
 export const testAttack = async (attack: Attack) =>
@@ -137,12 +143,13 @@ export async function liveStream(
   confirm: boolean,
   signal: AbortSignal,
   onStage: (stage: Stage) => void,
+  sessionId: string,
 ): Promise<Run> {
   if (source !== 'live') throw new Error('本机模式未开启。')
   const stream = await fetch(apiBase + '/ask/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify({ question, memory, confirm }),
+    body: JSON.stringify({ question, memory, confirm, session_id: sessionId }),
     signal,
   })
   if (!stream.ok) return read<Run>(stream)

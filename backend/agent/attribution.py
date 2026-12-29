@@ -91,7 +91,7 @@ def _periods(intent: Intent) -> tuple[_Period, _Period]:
     return _Period(previous_start, previous_end), current
 
 
-def _scope(intent: Intent) -> str:
+def _scope(intent: Intent, *, population_comparison: bool = False) -> str:
     kinds = {"", "同比", "环比"}
     if intent.reference is not None:
         kinds |= {"较基期", "较上月同期"}
@@ -116,7 +116,10 @@ def _scope(intent: Intent) -> str:
         )
     ):
         raise Clarify("归因支持按区域或渠道筛选，商品与批次请查看下钻结果。")
-    clauses = ["o.status = 'paid'", "u.is_test = 0"]
+    clauses = [
+        "o.status = 'paid'",
+        "u.is_test IN (0, 1)" if population_comparison else "u.is_test = 0",
+    ]
     for column, value, allowed in (
         ("region", intent.region, REGIONS),
         ("channel", intent.channel, CHANNELS),
@@ -126,6 +129,64 @@ def _scope(intent: Intent) -> str:
         if value:
             clauses.append(f"u.{column} = '{value}'")
     return " AND ".join(clauses)
+
+
+def population_query(intent: Intent) -> str:
+    """Compare two aggregate populations side by side. Never replace the official KPI."""
+    amounts = {
+        "net_gmv": "paid - returned",
+        "paid_gmv": "paid",
+        "refund_amount": "returned",
+        "order_count": "1",
+    }
+    if (
+        intent.metric not in amounts
+        or intent.dimension not in {"", "区域", "渠道"}
+        or intent.limit != 200
+    ):
+        raise Clarify("模拟对照仅支持净 GMV、实付、退款金额或支付订单数，可按区域或渠道分组。")
+    scope = _scope(intent, population_comparison=True)
+    if intent.comparison:
+        prior, current = _periods(intent)
+        dates = f"({prior.predicate()} OR {current.predicate()})"
+    else:
+        current = _Period(date.fromisoformat(intent.start), date.fromisoformat(intent.end))
+        if not START <= current.first <= current.last <= END:
+            raise Clarify("所选时间不在数仓快照内。")
+        dates = current.predicate()
+    group = {"渠道": "u.channel", "区域": "u.region", "": "'合计'"}[intent.dimension]
+    value = amounts[intent.metric]
+    divisors = "" if intent.metric == "order_count" else " / 100.0"
+    measures = {
+        "本期正式": "slot * (1 - is_test)",
+        "本期含测试": "slot",
+        "测试增量": "slot * is_test",
+    }
+    if intent.comparison:
+        measures.update(
+            {
+                "基期正式": "(1 - slot) * (1 - is_test)",
+                "基期含测试": "1 - slot",
+                "正式变化": "(2 * slot - 1) * (1 - is_test)",
+                "含测试变化": "2 * slot - 1",
+            }
+        )
+    projection = ", ".join(
+        f'SUM(({factor}) * ({value})){divisors} AS "{label}"' for label, factor in measures.items()
+    )
+    return f"""
+        WITH ledger AS (
+            SELECT {group} AS segment, u.is_test,
+                   CASE WHEN {current.predicate()} THEN 1 ELSE 0 END AS slot,
+                   CAST(ROUND(o.paid_amount * 100) AS INTEGER) AS paid,
+                   CAST(ROUND(COALESCE(r.amount, 0) * 100) AS INTEGER) AS returned
+            FROM orders o JOIN users u ON u.user_id = o.user_id
+            LEFT JOIN refunds r ON r.order_id = o.order_id
+            WHERE {scope} AND {dates}
+        )
+        SELECT segment AS "{intent.dimension or "范围"}", {projection}
+        FROM ledger GROUP BY segment ORDER BY segment
+    """.strip()
 
 
 def _cohort(previous: _Period, current: _Period, scope: str) -> str:
