@@ -12,6 +12,15 @@ const test = base.extend<{ file: string }>({
     const issues: string[] = []
     context.on('request', (r) => {
       const url = new URL(r.url())
+      // Edge opens its own downloads panel for CSV and JSON. Only the panel's
+      // internal resources are exempt, never app, network or file requests.
+      if (
+        url.protocol === 'edge:' &&
+        !r.isNavigationRequest() &&
+        r.frame().page() !== page &&
+        r.frame().url().startsWith('edge://downloads-hub/')
+      )
+        return
       if (url.protocol !== 'file:' || url.pathname !== file.pathname || !r.isNavigationRequest())
         issues.push(r.url().slice(0, 160))
     })
