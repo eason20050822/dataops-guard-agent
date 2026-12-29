@@ -24,7 +24,6 @@ from backend.semantic_layer.facets import measurement_text
 from backend.semantic_layer.search import normalize
 from backend.warehouse.generator import CHANNELS, REGIONS
 
-REVENUE = {"paid_gmv", "net_gmv", "valid_gmv"}
 EXPLAINABLE = {
     "order_count",
     "net_gmv",

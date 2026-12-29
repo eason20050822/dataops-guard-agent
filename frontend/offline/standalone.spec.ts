@@ -1,0 +1,171 @@
+import { expect, test as base } from '@playwright/test'
+import { copyFile, readFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import type { Demo } from '../src/domain'
+
+const test = base.extend<{ file: string }>({
+  file: async ({ page, context }, use, info) => {
+    // Copy just the HTML, including spaces and non-ASCII characters in its new path.
+    const path = info.outputPath('面试 #1 DataOps.html')
+    await copyFile('standalone/DataOps-GuardAgent.html', path)
+    const file = pathToFileURL(path)
+    const issues: string[] = []
+    context.on('request', (r) => {
+      const url = new URL(r.url())
+      if (url.protocol !== 'file:' || url.pathname !== file.pathname || !r.isNavigationRequest())
+        issues.push(r.url().slice(0, 160))
+    })
+    page.on('pageerror', (e) => issues.push(e.message))
+    page.on('console', (m) => {
+      if (m.type() === 'error') issues.push(m.text())
+    })
+    await use(file.href)
+    expect(await page.evaluate(() => navigator.onLine)).toBe(false)
+    expect(issues, 'Only the HTML document itself may be read').toEqual([])
+  },
+})
+
+test('the portable build contains all public data, local fonts, artwork and licenses', async ({
+  page,
+  file,
+}) => {
+  await page.goto(file + '?live=1&port=8000')
+  await page.getByRole('button', { name: '离线回放' }).click()
+  await page.getByText('项目与第三方开源许可').click()
+  const notices = page.getByRole('dialog').locator('pre')
+  for (const label of [
+    'Copyright (c) 2026 eason20050822',
+    'lucide-react',
+    '@fontsource-variable/manrope',
+    '@fontsource/ibm-plex-mono',
+  ])
+    await expect(notices).toContainText(label)
+  await expect(page.locator('a[href^="http"], script[src], link[rel="stylesheet"]')).toHaveCount(0)
+  for (const name of ['demo', 'library', 'eval']) {
+    const record = await page.locator('#replay-' + name).textContent()
+    expect(JSON.parse(record!)).toEqual(
+      JSON.parse(await readFile('public/data/' + name + '.json', 'utf8')),
+    )
+  }
+  const assets = await page.evaluate(async () => {
+    await document.fonts.ready
+    return {
+      logos: [...document.images].map((img) => img.src.startsWith('data:') && img.naturalWidth > 0),
+      fonts: [...document.fonts]
+        .filter((font) => font.status === 'loaded')
+        .map((font) => font.family),
+    }
+  })
+  expect(assets.logos).toEqual([true, true])
+  expect(assets.fonts).toEqual(expect.arrayContaining(['Manrope Variable', 'IBM Plex Mono']))
+})
+
+test('the cash bridge, order evidence, CSV and clarification work from file URLs', async ({
+  page,
+  file,
+}) => {
+  await page.goto(file)
+  await expect(page.locator('.bi-canvas .recharts-surface')).toBeVisible()
+  await expect(page.locator('.proof-track li')).toHaveCount(5)
+  await page.getByRole('button', { name: '净额拆解', exact: true }).click()
+  const bridge = page.getByRole('group', { name: '净 GMV 变动瀑布图' })
+  await expect(bridge.locator('.cash-head')).toContainText('−¥75,950.27')
+  const csv = page.waitForEvent('download')
+  await page.getByRole('button', { name: '下载 CSV' }).click()
+  expect(await readFile(await (await csv).path(), 'utf8')).toContain('382137.53')
+  await page.getByLabel('切换分析维度').selectOption({ label: '批次与商品' })
+  await expect(page.locator('.data-grid tbody tr').first()).toContainText('E25Q4')
+  await page.getByRole('tab', { name: 'SQL 审计' }).click()
+  await expect(page.locator('pre[aria-label="SQL 代码"]')).toContainText('ROW_NUMBER()')
+  await page.getByRole('button', { name: '示例问题', exact: true }).click()
+  await expect(page.locator('.example-scroll button')).toHaveCount(66)
+  await page.getByLabel('搜索示例').fill('C02')
+  await page.locator('.example-scroll button').first().click()
+  await expect(page.getByRole('tab', { name: /SQL 审计/ })).toContainText('0')
+  await page.getByRole('button', { name: /只计部分退款订单/ }).click()
+  await expect(page.locator('.kpi-value').first()).toContainText('2,008.45')
+})
+
+test('all 15 security decisions match the recorded layer, rule and fingerprint', async ({
+  page,
+  file,
+}) => {
+  const demo: Demo = JSON.parse(await readFile('public/data/demo.json', 'utf8'))
+  await page.goto(file + '#/security?case=R04')
+  await page.getByRole('button', { name: '回放全部 15 项' }).click()
+  const status = page.getByRole('region', { name: '本轮演练进度' })
+  await expect(status.getByRole('status')).toHaveText('本轮完成 15/15已拦截 15层级符合预期 15', {
+    timeout: 12000,
+  })
+  const log = page.getByRole('region', { name: '审计记录' })
+  await log.getByRole('checkbox', { name: '只看拦截' }).check()
+  await log.getByRole('button', { name: '查看更多记录' }).click()
+  await expect(log.locator('summary')).toHaveCount(15)
+  for (const { run } of demo.attacks) {
+    const entry = log.locator('details').filter({ hasText: run.id })
+    await expect(entry.locator('summary code')).toHaveText([run.audit!.code, run.audit!.fingerprint])
+  }
+})
+
+test('the catalog, foreign keys and browser-only feedback survive offline navigation', async ({
+  page,
+  file,
+}) => {
+  await page.goto(file)
+  await page.getByRole('button', { name: '赞同并记住' }).click()
+  await expect(page.getByRole('button', { name: '已存入记忆' })).toBeDisabled()
+  await page.getByRole('link', { name: '口径与记忆' }).click()
+  await expect(page.getByRole('group', { name: '指标目录' }).getByRole('button')).toHaveCount(47)
+  await page.getByRole('searchbox', { name: /搜索指标/ }).fill('有效流水')
+  const detail = page.getByRole('article', { name: '口径详情' })
+  await expect(detail).toContainText('有效 GMV')
+  await detail.getByRole('button', { name: /refunds$/ }).click()
+  await expect(page.getByRole('group', { name: '实体关系图' }).getByRole('button')).toHaveCount(8)
+  await page.getByRole('tab', { name: /长期记忆/ }).click()
+  await page.reload()
+  await page.getByRole('button', { name: '删除记忆' }).click()
+  await page.getByRole('button', { name: '确认删除' }).click()
+  await expect(page.getByRole('heading', { name: '还没有保存的记忆' })).toBeVisible()
+})
+
+test('the evaluation, memory curve and exact report download work on a phone', async ({
+  page,
+  file,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(file + '#/eval?case=M08&arch=full')
+  await expect(page.getByRole('textbox', { name: '搜索评测题' })).toHaveValue('M08')
+  await expect(page.locator('.ev-kpis')).toContainText('35 / 35')
+  await page.getByRole('button', { name: '回放纠偏实验' }).click()
+  const trial = page.getByRole('dialog', { name: '纠偏实验回放' })
+  await expect(trial.getByRole('radio')).toHaveCount(6)
+  await trial.getByRole('radio').last().click()
+  await expect(trial).toContainText('30 / 35')
+  await expect(trial).toContainText('35 / 35')
+  await page.keyboard.press('Escape')
+  const json = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出 JSON' }).click()
+  expect(JSON.parse(await readFile(await (await json).path(), 'utf8'))).toEqual(
+    JSON.parse(await readFile('public/data/eval.json', 'utf8')),
+  )
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('blocked browser storage keeps feedback for the open tab and says so', async ({
+  page,
+  file,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Unavailable', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(file)
+  await page.getByRole('button', { name: '赞同并记住' }).click()
+  await expect(page.getByText(/浏览器存储不可用/)).toBeVisible()
+  await page.getByRole('link', { name: '口径与记忆' }).click()
+  await page.getByRole('tab', { name: /长期记忆/ }).click()
+  await expect(page.getByRole('button', { name: '删除记忆' })).toBeVisible()
+})

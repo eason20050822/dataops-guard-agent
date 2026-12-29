@@ -24,10 +24,6 @@ export const readError = (e: unknown) =>
       ? e.message
       : '操作失败，请重试。'
 
-export async function copyText(text: string) {
-  await navigator.clipboard.writeText(text)
-}
-
 function cell(value: Scalar) {
   if (value === null) return '""'
   const safe =

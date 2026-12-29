@@ -18,7 +18,15 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { approve, findExample, liveStream, normalizeQuestion, replay, source } from '../client'
+import {
+  approve,
+  findExample,
+  liveStream,
+  normalizeQuestion,
+  replay,
+  source,
+  standalone,
+} from '../client'
 import type { Demo, Example, Experience, FeedbackFn, Run, Stage } from '../domain'
 import { readError } from '../format'
 import Modal from '../Modal'
@@ -132,7 +140,11 @@ export default function Home({
         if (demo) {
           const item = findExample(q, all)
           if (!item)
-            throw new Error('这条问题尚未收录。请选择示例回放，或连接本机 API 进行自定义问数。')
+            throw new Error(
+              standalone
+                ? '这条问题尚未收录。请点击「选择示例」，按问题关键词或题号查找。'
+                : '这条问题尚未收录。请选择示例回放，或连接本机 API 进行自定义问数。',
+            )
           setQuestion(item.question)
           result = await replay(item.run, task.signal, consume)
         } else {

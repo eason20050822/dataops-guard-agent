@@ -28,11 +28,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1 -SmokeTest
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1
 ```
 
-默认打开[本机工作台](http://127.0.0.1:5173/?live=1&port=8000#/ask)，按 **Ctrl+C** 停止。端口冲突时可加 `-ApiPort 8067 -WebPort 5167`。需要在本机看静态回放，可打开[不带 live 参数的页面](http://127.0.0.1:5173/#/ask?case=A01)。其他系统可按 [README](../README.md) 分开启动后端与前端。
+默认打开[本机工作台](http://127.0.0.1:5173/?live=1&port=8000#/ask)，按 **Ctrl+C** 停止。端口冲突时可加 `-ApiPort 8067 -WebPort 5167`。需要在本机看静态回放，可打开[不带 live 参数的页面](http://127.0.0.1:5173/#/ask?case=A01)。如果现场只能带一个文件，请用[单文件断网演示](DEMO_SCRIPT.md#单文件断网演示)。
 
 1. 访问[健康检查](http://127.0.0.1:8000/api/health)。默认快照应显示 `tables=8`、`rows=75306` 和 `as_of=2025-12-31`。
 2. 在「智能问数」输入 **为什么 2025 Q4 华东净 GMV 环比下滑？** 并运行。新查询会返回两行周期对比结果和四组下钻数据。
 3. 在「业务口径」查看净 GMV 的计算规则。在「执行轨迹」逐个点开节点，确认先检查权限和口径，再生成并执行查询。
+
+### 手动启动
+
+在 Linux 或 macOS 上从仓库根目录打开两个终端。第一个终端准备 Python 环境并启动 FastAPI。Windows 下也可使用同样的流程，把 `python3` 换成 `python`，把 `.venv/bin/python` 换成 `.\.venv\Scripts\python.exe`。
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+第二个终端安装锁定的依赖，启动 Vite。
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
+
+打开[本机工作台](http://127.0.0.1:5173/?live=1&port=8000#/ask)或 [FastAPI 文档](http://127.0.0.1:8000/docs)。首次启动会在 `var/` 生成独立的数仓和状态库。结束时在两个终端各按一次 `Ctrl+C`。
 
 ## 2. 一次请求经过哪里
 

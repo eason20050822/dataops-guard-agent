@@ -34,6 +34,7 @@ import {
   localHost,
   saveFeedback,
   source,
+  standalone,
   switchMode,
   testAttack,
 } from './client'
@@ -49,12 +50,18 @@ const nav = [
   { key: 'knowledge', label: '口径与记忆', icon: BookOpen },
   { key: 'eval', label: '评测看板', icon: ChartNoAxesCombined },
 ] as const
-const localKey = 'dataops:demo:reviewed:v1'
+const localKey = standalone ? 'dataops:offline:reviewed:v1' : 'dataops:demo:reviewed:v1'
 
 function route() {
   const [page, args] = location.hash.replace(/^#\/?/, '').split('?')
   const view: View = nav.find((n) => n.key === page)?.key ?? 'ask'
   return { view, params: new URLSearchParams(args) }
+}
+
+function sourceLabel(mode: string) {
+  if (standalone) return '离线回放'
+  if (source === 'demo') return '静态回放'
+  return mode === 'local' ? '本机 · 离线引擎' : '本机 · 模型 API'
 }
 
 function Loading() {
@@ -84,6 +91,20 @@ function readLocalMemories(): Experience[] {
 }
 
 function modeInfo(close: () => void) {
+  if (standalone)
+    return (
+      <Modal title="单文件离线回放" onClose={close}>
+        <p>图表、SQL、审计记录和评测结果都已内置。这个文件不会连接网络或运行本机查询。</p>
+        <h3>换一道问题</h3>
+        <p>点「示例问题」，按题号或关键词查找。试试 C02，比较两种退款口径对实付额的影响。</p>
+        <h3>演示长期记忆</h3>
+        <p>在「评测看板」打开「回放纠偏实验」。本页的点赞和纠偏仅作浏览器备注，不会重写录制结果。</p>
+        <details className="offline-notices">
+          <summary>项目与第三方开源许可</summary>
+          <pre tabIndex={0}>{document.getElementById('notices')?.textContent}</pre>
+        </details>
+      </Modal>
+    )
   return (
     <Modal title="选择数据来源" onClose={close}>
       <button
@@ -231,6 +252,15 @@ export default function App() {
     if (r.status === 'completed')
       setRecent((prev) => [r.question, ...prev.filter((q) => q !== r.question)].slice(0, 5))
   }, [])
+  function saveNotes(next: Experience[], message: string) {
+    setMemories(next)
+    try {
+      localStorage.setItem(localKey, JSON.stringify(next))
+      tell(message)
+    } catch {
+      tell('浏览器存储不可用。本次修改只在当前页面生效，刷新后失效。')
+    }
+  }
   async function feedback(r: Run, body: Feedback) {
     if (source === 'live') {
       const entry = await saveFeedback(r, body)
@@ -255,15 +285,13 @@ export default function App() {
       }
       if (existing?.kind === 'correction' && kind === 'like') return tell('已保留原有纠偏备注。')
       const next = [item, ...memories.filter((m) => m.question !== r.question)]
-      localStorage.setItem(localKey, JSON.stringify(next))
-      setMemories(next)
-      tell('已存入当前浏览器，仅供回放查阅。')
+      saveNotes(next, '已存入当前浏览器，仅供回放查阅。')
     }
   }
   async function forget(id: string) {
     if (source === 'live') await deleteMemory(id)
     const next = memories.filter((m) => m.id !== id)
-    if (source === 'demo') localStorage.setItem(localKey, JSON.stringify(next))
+    if (source === 'demo') return saveNotes(next, '已移除这条记忆。')
     setMemories(next)
     tell('已移除这条记忆。')
   }
@@ -375,11 +403,13 @@ export default function App() {
               </small>
             </div>
           </button>
-          <a className="rail-link" href={github} target="_blank" rel="noreferrer">
-            <SquareTerminal size={16} />
-            GitHub 仓库
-            <ArrowUpRight size={14} />
-          </a>
+          {!standalone && (
+            <a className="rail-link" href={github} target="_blank" rel="noreferrer">
+              <SquareTerminal size={16} />
+              GitHub 仓库
+              <ArrowUpRight size={14} />
+            </a>
+          )}
         </div>
       </aside>
       <div className="frame" inert={rail}>
@@ -411,11 +441,7 @@ export default function App() {
             <span className="split" />
             <button className="source-tool" onClick={() => setDialog('mode')}>
               <i className={'lamp ' + source} />
-              {source === 'demo'
-                ? '静态回放'
-                : data.health.mode === 'local'
-                  ? '本机 · 离线引擎'
-                  : '本机 · 模型 API'}
+              {sourceLabel(data.health.mode)}
               <ChevronDown size={14} />
             </button>
             <button aria-label="使用说明" className="icon-btn" onClick={() => setDialog('help')}>
@@ -494,11 +520,22 @@ export default function App() {
           <p>
             执行轨迹会显示对应口径、关联表、SQL 和实际耗时。安全演练可以逐条查看策略如何处理敏感请求。
           </p>
-          <h3>运行自定义问题</h3>
-          <p>
-            公开站点可回放收录的问题。在电脑上启动项目后，能使用离线引擎或连接兼容模型，也可以提交 SQL
-            纠偏。
-          </p>
+          {standalone ? (
+            <>
+              <h3>对照冷启动与纠偏结果</h3>
+              <p>
+                打开「评测看板」查看同一批业务题在确认团队叫法前后的变化。自定义问数需另行启动本机版。
+              </p>
+            </>
+          ) : (
+            <>
+              <h3>运行自定义问题</h3>
+              <p>
+                公开站点可回放收录的问题。在电脑上启动项目后，能使用离线引擎或连接兼容模型，也可以提交
+                SQL 纠偏。
+              </p>
+            </>
+          )}
           {source === 'live' && data.metrics.some((m) => m.bindable) && (
             <>
               <h3>让系统记住团队叫法</h3>
@@ -510,15 +547,17 @@ export default function App() {
             </>
           )}
           <div className="dialog-foot">
-            <a
-              href={github + '/blob/main/docs/ARCHITECTURE_AND_WALKTHROUGH.md'}
-              target="_blank"
-              rel="noreferrer"
-              className="btn"
-            >
-              <Boxes size={15} />
-              查看架构
-            </a>
+            {!standalone && (
+              <a
+                href={github + '/blob/main/docs/ARCHITECTURE_AND_WALKTHROUGH.md'}
+                target="_blank"
+                rel="noreferrer"
+                className="btn"
+              >
+                <Boxes size={15} />
+                查看架构
+              </a>
+            )}
             <button className="btn primary" onClick={() => setDialog('mode')}>
               数据来源
             </button>

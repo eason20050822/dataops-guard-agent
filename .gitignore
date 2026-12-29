@@ -19,6 +19,8 @@ htmlcov/
 .vscode/
 node_modules/
 dist/
+standalone/DataOps-GuardAgent.html
+frontend/standalone/DataOps-GuardAgent.html
 playwright-report/
 test-results/
 *.tsbuildinfo

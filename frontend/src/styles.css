@@ -403,6 +403,17 @@ pre {
   border-color: #455469;
   color: var(--text);
 }
+.offline-notices summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.offline-notices pre {
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
 .lamp {
   display: inline-block;
   width: 7px;

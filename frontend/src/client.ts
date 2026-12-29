@@ -14,7 +14,8 @@ import type {
   TableMeta,
 } from './domain'
 
-export const localHost = ['localhost', '127.0.0.1'].includes(location.hostname)
+export const standalone = import.meta.env.MODE === 'offline'
+export const localHost = !standalone && ['localhost', '127.0.0.1'].includes(location.hostname)
 const url = new URL(location.href)
 const requestedPort = Number(url.searchParams.get('port') || 8000)
 const port =
@@ -61,7 +62,12 @@ function post<T>(path: string, body: unknown) {
   })
 }
 
-async function asset<T>(name: string) {
+async function asset<T>(name: 'demo' | 'library' | 'eval'): Promise<T> {
+  if (standalone) {
+    const record = document.getElementById('replay-' + name)?.textContent
+    if (!record) throw new Error('离线文件缺少数据，请重新下载完整的 HTML。')
+    return JSON.parse(record) as T
+  }
   const path = import.meta.env.BASE_URL + 'data/' + name + '.json'
   return read<T>(await fetch(path, { signal: AbortSignal.timeout(20000) }))
 }

@@ -20,7 +20,6 @@ import {
   X,
 } from 'lucide-react'
 import type { Audit, Experience, Match, Metric, Repair, Run, Stage } from '../domain'
-import { copyText } from '../format'
 import './evidence.css'
 
 type Props = { metrics: Metric[]; run: Run; selected: number; notify: (message: string) => void }
@@ -279,7 +278,7 @@ function SqlText({ sql, notify }: { sql: string; notify: Props['notify'] }) {
   const cap = sql.match(/\bLIMIT\s+(\d+)(?:\s+OFFSET\s+\d+)?\s*;?\s*$/i)
   async function copy() {
     try {
-      await copyText(sql)
+      await navigator.clipboard.writeText(sql)
       notify('已复制 SQL 原文。')
     } catch {
       setPretty(false)
