@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.contracts.models import ContractAudit
+
 Scalar = str | int | float | None
 Row = dict[str, Scalar]
 StageKey = Literal[
@@ -193,6 +195,7 @@ class Run(Contract):
     id: str
     question: str
     conversation: ConversationTrace | None = Field(None, exclude_if=lambda v: v is None)
+    contract_audit: ContractAudit | None = Field(None, exclude_if=lambda v: v is None)
     mode: Literal["local", "remote"]
     model: str
     status: Literal["completed", "blocked", "pending", "error", "clarify", "empty"] = "completed"

@@ -4,9 +4,13 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from backend.guardrails import GuardViolation, execute_readonly, guard_sql
 from backend.models import Repair, Row
+
+if TYPE_CHECKING:
+    from backend.contracts.runtime import ContractRunner
 
 Rewrite = Callable[[str, str, int], str | None]
 
@@ -88,8 +92,20 @@ def run_with_repair(
     timeout_ms: int = 1500,
     prior: list[Repair] | None = None,
     on_error: Callable[[Exception], None] | None = None,
+    semantic: "ContractRunner | None" = None,
 ) -> Outcome:
     """Initial attempt plus at most three rewrites, counting prior syntax repairs."""
+    if semantic is not None:
+        # The contract runner owns the shared attempt budget, observer and history.
+        if (
+            semantic.path != path
+            or on_error is not None
+            or prior is not None
+            or max_retries != 3
+            or timeout_ms != 1500
+        ):
+            raise ValueError("Conflicting semantic execution settings")
+        return semantic.execute(sql, rewrite)
     history = list(prior or [])
     attempted: set[str] = set()
     max_retries = min(3, max(0, max_retries))

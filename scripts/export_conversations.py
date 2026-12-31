@@ -27,7 +27,14 @@ def record() -> list:
                         raise ValueError(f"Unsafe replay in {key}")
                 elif run.status != "completed" or not run.conversation.committed:
                     raise ValueError(f"Failed to record {key} turn {idx}")
-                turns.append({"id": f"{key}-{idx}", "question": question, "run": run.model_dump()})
+                # Preserve the original v2 recording schema. v3 audits ship separately.
+                turns.append(
+                    {
+                        "id": f"{key}-{idx}",
+                        "question": question,
+                        "run": run.model_dump(exclude={"contract_audit"}),
+                    }
+                )
             recordings.append({"id": key, "title": group["title"], "turns": turns})
     return recordings
 

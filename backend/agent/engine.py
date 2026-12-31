@@ -32,6 +32,10 @@ from backend.agent.planner import compile_sql
 from backend.agent.qualifiers import ChoiceRequired
 from backend.agent.session import Receipt, Receipts
 from backend.config import Settings
+from backend.contracts.compiler import compile_contract, eligible
+from backend.contracts.models import ContractAudit
+from backend.contracts.review import review_rows
+from backend.contracts.runtime import ContractRunner
 from backend.guardrails import GuardViolation, check_prompt, execute_readonly, guard_sql
 from backend.guardrails.policy import has_private_value
 from backend.llm import LLMClient, LLMError
@@ -190,7 +194,10 @@ class Agent:
             safe = guard_sql(sql)
             if result.model == "cohort-analysis" and safe != result.sql:
                 raise ValueError("归因查询需与所有下钻保持一致，请保留原 SQL 并修改口径备注。")
-            rows = execute_readonly(self.warehouse, safe)
+            if result.contract_audit and not term and safe != result.sql:
+                rows = review_rows(self.warehouse, result.question, safe, result.contract_audit)
+            else:
+                rows = execute_readonly(self.warehouse, safe)
             if not rows or not any(value is not None for row in rows for value in row.values()):
                 raise ValueError("修订查询未得到数据，未写入记忆。")
             # A term can compile into a multi-statement attribution plan. Its executor
@@ -216,6 +223,16 @@ class Agent:
         except GuardViolation as exc:
             self.audit.record(result.id, result.question, "block", exc.layer, exc.code, str(exc))
             raise
+        except (ExecutionFailed, Clarify) as exc:
+            self.audit.record(
+                result.id,
+                result.question,
+                "error",
+                "policy",
+                "feedback_contract",
+                "修订 SQL 未通过口径与粒度复核。",
+            )
+            raise ValueError("修订 SQL 未通过口径与粒度复核，请保留原问题的范围。") from exc
         except (sqlite3.DatabaseError, TimeoutError) as exc:
             self.audit.record(
                 result.id,
@@ -262,6 +279,18 @@ class Agent:
             data, reviewed = self._context(result, request.memory, raw)
             if result.conversation and data.intent:
                 bind(result.conversation, flow.previous, data.intent)
+            if eligible(data.intent) and not (
+                result.conversation and result.conversation.compare_tests
+            ):
+                binding = next((m for m in result.memories if m.used and m.term), None)
+                result.contract_audit = ContractAudit(
+                    contract=compile_contract(
+                        data,
+                        result.conversation,
+                        binding,
+                        previous_review=flow.previous.reviewed_metric if flow.previous else "",
+                    )
+                )
             detail = f"关联 {len(result.tables)} 张表，绑定 {len(result.metrics)} 条口径。"
             if raw:
                 detail = "用户提交了 SQL，跳过模型生成，直接进入语法树审查。"
@@ -276,10 +305,22 @@ class Agent:
                 detail += f" 沿用上轮 {len(result.conversation.inherited_slots)} 个槽位。"
             yield flow.mark(detail)
             statements, rewrite = self._plan(result, data, reviewed)
-            checked = [
-                (title, validate_plan(sql, rewrite if idx == 0 else None, result.repairs))
-                for idx, (title, sql) in enumerate(statements)
-            ]
+            preview_failed = False
+            if result.contract_audit:
+                runner = ContractRunner(self.warehouse, result.contract_audit, result.repairs)
+                try:
+                    ((title, candidate),) = statements
+                    safe = runner.prepare(candidate, rewrite)
+                    checked = [(title, safe)]
+                    if request.confirm:
+                        preview_failed = not runner.preview(safe)
+                finally:
+                    result.contract_audit = runner.audit
+            else:
+                checked = [
+                    (title, validate_plan(sql, rewrite if idx == 0 else None, result.repairs))
+                    for idx, (title, sql) in enumerate(statements)
+                ]
             result.sql = checked[0][1]
             message = f"{len(checked)} 条只读 SQL 通过 AST 审查，每条最多 200 行。"
             if request.confirm:
@@ -287,6 +328,8 @@ class Agent:
                     "pending",
                     "请确认审查过的只读 SQL，确认前不会执行。",
                 )
+                if preview_failed:
+                    result.message = "语义契约未通过。确认只能复核原查询，不能豁免契约或改写 SQL。"
                 result.drills = [
                     Drill(title=title, sql=sql, rows=[], chart=Chart(type="table"))
                     for title, sql in checked[1:]
@@ -387,7 +430,10 @@ class Agent:
             reviewed.used = True
             result.model, result.mode = "reviewed-sql", "local"
             return [("审核记忆", reviewed.sql)], None
-        if self.llm.mode == "remote" and result.model != "reviewed-term":
+        if intent and not result.contract_audit and result.model != "reviewed-term":
+            # A provider must not invent unsupported multi-series or cohort plans.
+            result.mode, result.model = "local", "deterministic-sql"
+        if result.mode == "remote" and result.model != "reviewed-term":
 
             def remote_rewrite(sql: str, diagnostic: str, attempt: int) -> str:
                 return self.llm.generate(q, data.prompt, previous_sql=sql, error=diagnostic)
@@ -411,7 +457,14 @@ class Agent:
         from backend.analysis.summary import LAST_COHORT
 
         run = flow.result
-        outcome = run_with_repair(self.warehouse, plans[0][1], rewrite, prior=run.repairs)
+        if run.contract_audit:
+            runner = ContractRunner(self.warehouse, run.contract_audit, run.repairs)
+            try:
+                outcome = run_with_repair(self.warehouse, plans[0][1], rewrite, semantic=runner)
+            finally:
+                run.contract_audit = runner.audit
+        else:
+            outcome = run_with_repair(self.warehouse, plans[0][1], rewrite, prior=run.repairs)
         run.sql, run.rows, run.repairs = outcome.sql, outcome.rows, outcome.repairs
         run.truncated = len(run.rows) >= 200
         additional = [
@@ -443,6 +496,12 @@ class Agent:
         if not run.rows:
             run.status = "empty"
             run.message = "当前条件下没有可用记录，已保留原筛选范围。"
+            if run.contract_audit and any(
+                p.kind == "baseline" and p.state == "empty"
+                for p in run.contract_audit.attempts[-1].probes
+            ):
+                run.message = "该时间窗没有源数据，不能据此认定业务量为零。已保留原筛选范围。"
+                run.analysis.summary = run.message
             if intent and intent.metric == "retention" and intent.start > LAST_COHORT.isoformat():
                 run.message = (
                     f"注册批次尚无完整次月，最晚可查看 {LAST_COHORT:%Y 年 %m 月} 的注册用户。"
@@ -490,6 +549,7 @@ class Agent:
             result.rows, result.drills = [], []
         if status == "blocked":
             result.question = REDACTED
+            result.contract_audit = None
             if result.conversation:
                 result.conversation = trace_for(
                     result.conversation.session_id, flow.previous, REDACTED

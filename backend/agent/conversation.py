@@ -76,6 +76,8 @@ class Snapshot:
     intent: Intent
     compare_tests: bool
     groups: tuple[str, ...]
+    # Trace the public metric ID only. Never inherit a note, alias or stored SQL.
+    reviewed_metric: str = ""
 
 
 def _group_names(i: Intent, result: Run) -> tuple[str, ...]:
@@ -137,6 +139,7 @@ class Conversations:
         if trace.session_id is None:
             return
         groups = _group_names(intent, result)
+        origin = result.contract_audit.contract.reviewed_metric if result.contract_audit else ""
         with self._lock:
             current = self._lookup(trace.session_id)
             if current is not previous:
@@ -147,7 +150,7 @@ class Conversations:
             trace.committed = True
             self._items[trace.session_id] = (
                 monotonic() + self.ttl,
-                Snapshot(trace.revision, intent, trace.compare_tests, groups),
+                Snapshot(trace.revision, intent, trace.compare_tests, groups, origin),
             )
             self._items.move_to_end(trace.session_id)
             while len(self._items) > self.capacity:

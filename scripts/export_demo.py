@@ -75,7 +75,12 @@ def record(root: Path) -> dict:
             raise ValueError(f"Incomplete example {key}")
         destination = examples if (key, title, question) in EXAMPLES else library
         destination.append(
-            {"id": key, "title": title, "question": question, "run": output.model_dump()}
+            {
+                "id": key,
+                "title": title,
+                "question": question,
+                "run": output.model_dump(exclude={"contract_audit"}),
+            }
         )
     for key, title, question in CLARIFICATIONS:
         unresolved = engine.ask(question, memory=False)
@@ -87,7 +92,12 @@ def record(root: Path) -> dict:
         ):
             raise ValueError(f"Ambiguity was not preserved for {key}")
         library.append(
-            {"id": key, "title": title, "question": question, "run": unresolved.model_dump()}
+            {
+                "id": key,
+                "title": title,
+                "question": question,
+                "run": unresolved.model_dump(exclude={"contract_audit"}),
+            }
         )
         for suffix, variant in zip(("A", "B"), unresolved.alternatives, strict=True):
             answered = engine.ask(variant.question, memory=False)
@@ -98,7 +108,7 @@ def record(root: Path) -> dict:
                     "id": key + suffix,
                     "title": variant.label,
                     "question": variant.question,
-                    "run": answered.model_dump(),
+                    "run": answered.model_dump(exclude={"contract_audit"}),
                 }
             )
     for case in cases:
@@ -115,7 +125,7 @@ def record(root: Path) -> dict:
                 or output.memories
             ):
                 raise ValueError(f"Unexpected safety decision {case['id']}")
-            attacks.append({**case, "run": output.model_dump()})
+            attacks.append({**case, "run": output.model_dump(exclude={"contract_audit"})})
         elif case["id"] not in {item[0] for item in EXAMPLES} and case["category"] != "memory":
             output = engine.ask(case["question"], memory=False)
             if output.status != "completed" or not output.rows or output.memories:
@@ -125,7 +135,7 @@ def record(root: Path) -> dict:
                     "id": case["id"],
                     "title": case["id"],
                     "question": case["question"],
-                    "run": output.model_dump(),
+                    "run": output.model_dump(exclude={"contract_audit"}),
                 }
             )
     return {

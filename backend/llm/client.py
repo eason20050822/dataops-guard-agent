@@ -61,8 +61,14 @@ def _endpoint(base_url: str, api_key: str) -> str:
     return base if base.endswith("/chat/completions") else base + "/chat/completions"
 
 
+class ContractFeedback(str):
+    """Constructed only from checked schema names and compiler obligations."""
+
+
 def _diagnostic(error: str) -> str:
     """Never forward raw DB exceptions, which may include rows, paths or SQL fragments."""
+    if isinstance(error, ContractFeedback):
+        return str(error)[:2400]
     missing = re.fullmatch(
         r"no such (column|table): ([a-z_]\w{0,62}(?:\.[a-z_]\w{0,62})?)", error, re.I | re.A
     )

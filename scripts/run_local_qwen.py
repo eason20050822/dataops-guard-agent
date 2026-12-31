@@ -30,6 +30,7 @@ from backend.eval.real_llm import (
     verify,
 )
 from backend.warehouse import stats
+from scripts.gpu_lease import gpu_lease
 
 HOST = "127.0.0.1"
 
@@ -48,6 +49,15 @@ def now() -> str:
 
 @contextmanager
 def loopback(server: Path, model: Path, device: str, layers: int, runtime: dict):
+    """Hold the cross-project lease until the child and its listener are gone."""
+    with gpu_lease() as lease:
+        runtime["gpu_lease"] = lease
+        with _server(server, model, device, layers, runtime) as http:
+            yield http
+
+
+@contextmanager
+def _server(server: Path, model: Path, device: str, layers: int, runtime: dict):
     with socket.socket() as reservation:
         reservation.bind((HOST, 0))
         port = reservation.getsockname()[1]
@@ -109,8 +119,8 @@ def loopback(server: Path, model: Path, device: str, layers: int, runtime: dict)
             stdin=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        print(f"Started child PID {proc.pid} on loopback port {port}", flush=True)
         try:
+            print(f"Started child PID {proc.pid} on loopback port {port}", flush=True)
             with httpx.Client(
                 base_url=f"http://{HOST}:{port}",
                 trust_env=False,

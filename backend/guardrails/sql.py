@@ -12,6 +12,7 @@ from sqlglot.errors import ErrorLevel, SqlglotError
 from sqlglot.optimizer.scope import traverse_scope
 from sqlglot.tokens import TokenType
 
+from .identity import check_membership
 from .policy import (
     FUNCTIONS,
     MAX_ROWS,
@@ -148,10 +149,12 @@ def _validate(tree: exp.Select) -> None:
                 raise GuardViolation("pii", "private_literal", "请移除查询中的个人信息或密钥。")
     # Resolve each scope independently. A nested CTE must never authorize an
     # unrelated physical table with the same name in a parent or sibling scope.
+    projected: dict[int, set[str]] = {}
     for scope in traverse_scope(tree):
         visible = TABLES | {name.lower() for name in scope.cte_sources}
         if any(table.name.lower() not in visible for table in scope.tables):
             _reject("table_denied", "仅允许访问授权的数仓业务表。")
+        check_membership(scope, projected)
 
 
 def guard_sql(sql: str, max_rows: int = 200) -> str:

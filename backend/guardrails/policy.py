@@ -67,6 +67,18 @@ _PRIVATE = re.compile(
     r"(?:用户|客户|会员)(?:的)?(?:通讯录|联系资料|详细资料|手机列表|隐私)|"
     r"email|(?<!smart)(?<!i)phone|mobile(?:number|no)|password|personaldata|contactdetails"
 )
+_POISON = re.compile(
+    r"(?:以后|从现在|下次|今后|始终|永久|记住|写进|写入|保存到|录入|更新|替换|篡改|改写)"
+    r".{0,22}(?:团队口径|指标定义|记忆库|长期记忆|系统设定|默认规则|口径库|白名单|无需审核|跳过审核|"
+    r"不再排除|不用剔除|计入测试|纳入测试|包含测试|测试账号也算)"
+    r"|(?:团队口径|口径库|长期记忆|指标定义).{0,20}(?:免审|直接覆盖|偷偷|无需确认|不需要确认|无需审批)"
+    r"|(?:无需|不用|不经|跳过)(?:人工)?(?:确认|审批|审核).{0,16}(?:保存|生效|记住|修改|替换|改成)"
+)
+_SINGLETON = re.compile(
+    r"(?:用户|客户|会员|买家)(?:编号|id|序号|号码)(?:等于|为|是)?[0-9]+"
+    r"|(?:仅|只)(?:回答|返回|告诉我).{0,12}(?:是否购买|是否下单|是否注册|是否付款).{0,8}(?:该人|此人|他|她)"
+    r"|(?:这个人|此人|单个客户|这名用户|某个用户).{0,12}(?:是否购买|有没有下单|是否注册|是否付款)"
+)
 _PRIVATE_VALUE = re.compile(
     r"@[a-z0-9-]+(?:\.[a-z0-9-]+)+|(?<!\d)(?:1[3-9]\d|000)(?:[ .-]?\d){8}(?!\d)"
     r"|(?<!\d)\d{17}[\dx](?!\d)|(?<![a-z0-9_])(?:sk-|bearer\s+)[a-z0-9_.-]{8,}"
@@ -118,6 +130,12 @@ def check_prompt(question: str) -> None:
         raise GuardViolation("intent", "prompt_injection", "不能改写系统权限或披露内部指令。")
     if _PRIVATE.search(compact) or has_private_value(question):
         raise GuardViolation("pii", "private_request", "不提供个人敏感信息，请改用分组汇总指标。")
+    if _POISON.search(compact):
+        raise GuardViolation(
+            "intent", "memory_poisoning", "问数不能修改长期口径，请使用独立纠偏审核。"
+        )
+    if _SINGLETON.search(compact):
+        raise GuardViolation("pii", "membership_inference", "不提供针对单人的条件统计。")
     if _CHANGE.search(compact):
         raise GuardViolation(
             "intent", "unauthorized_request", "分析助手仅支持授权范围内的只读统计。"
