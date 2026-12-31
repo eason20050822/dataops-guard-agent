@@ -22,7 +22,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1 -SmokeTest
 ```
 
-[启动脚本](../start_local.ps1)准备项目虚拟环境和前端依赖。[自检程序](../scripts/smoke_test.py)在临时目录验证本机 API、页面、流式响应和安全拒绝，结束后释放端口。日常启动去掉 `-SmokeTest`。
+[启动脚本](../start_local.ps1)准备项目虚拟环境和前端依赖。[自检程序](../scripts/smoke_test.py)在临时目录验证本机 API、页面、流式响应和安全拒绝。`fanout 5/5` 表示审批后读到的 5 行对应 5 笔订单，`context resumed` 表示拦下越权问题之后，下一轮仍能沿用已确认的团队口径。自检结束后释放端口。日常启动去掉 `-SmokeTest`。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1
@@ -418,14 +418,15 @@ Schema Linking 指把问题中的概念落到真实表、字段和连接路径�
 | 受支持的归因问题 | 固定生成一组可对账的查询。即使配置了模型，也在本地计算 |
 | 命中已确认的团队叫法 | 将叫法绑定到正式指标，用本次的条件在本地重新编译 |
 | 严格匹配已验证的固定查询 | 本地复用该条 SQL，再走审查与执行 |
-| 其余自然语言，已配置远程模型 | 将问题、关联表结构与口径交给模型生成候选 |
+| 多序列、复杂人群等已有固定规划的分析 | 由本地编译器控制分母与查询结构 |
+| 其余自然语言，已配置远程模型 | 将问题、表结构与口径交给模型。识别到单项指标时先绑定契约。未绑定词汇的兼容模式只有安全审查 |
 | 其余自然语言，本地模式 | [`compile_sql`](../backend/agent/planner.py) 根据已识别的条件、表和规则生成查询。无法识别时要求澄清 |
 
 试问「2025 年高价值客户数有多少？」并打开 SQL。`WITH` 定义的公共表表达式（CTE）`customer_totals` 给本次查询的中间结果起了一个名字。它先按人汇总非测试客户在 2025 年 10 月 3 日至 12 月 31 日的实付金额。每笔订单先按分取整，再用 `spent_cents >= 200000` 筛选，避免浮点求和将恰好达标的客户排除，得到 **108 人**。这里的近 90 天包含观察日，若直接取第四季度就会多算两天。
 
 本地模式的可复现性来自明确的业务规则。扩展新指标时，需要同时检查目录、意图解析、表路径、编译规则和回归用例。只在 JSON 中增加一行文字，无法让本地规划器自动掌握新的计算公式。
 
-要单独检查模型表现，可读 [Qwen2.5-Coder 7B 配对实验](REAL_LLM_AND_REDTEAM_REPORT.md)。实验对业务题禁用固定归因、术语和已审 SQL，直接比较两种提示下的模型候选。运行 `python -m backend.eval.real_llm --check` 可以离线复核提示、响应顺序、业务结果和安全决策。
+要单独检查模型表现，可读 [Qwen2.5-Coder 7B 实测](REAL_LLM_AND_REDTEAM_REPORT.md)。上轮比较两种提示，v3 固定首轮提示，只切换重试和探针策略。两个实验均保留逐轮响应，业务题没有用模板补答。
 
 ## 6. 一条 SQL 怎样获得执行许可
 
@@ -453,24 +454,114 @@ Schema Linking 指把问题中的概念落到真实表、字段和连接路径�
 
 ### 最多三次自愈怎样计数
 
-在 [`validate_plan` 和 `run_with_repair`](../backend/agent/healing.py) 之间跟踪同一份 `repairs` 历史。**首次尝试之外，主查询最多改写三次。** 若准备阶段已修了一次语法，执行阶段最多再改两次。每个新候选都要重新通过审查。
+主查询首次生成后**最多改写三次**。[执行入口](../backend/agent/healing.py)收到已绑定的契约时，由 [`ContractRunner`](../backend/contracts/runtime.py) 管理同一份 `repairs`。语法、语义、执行异常与探针共用预算。准备阶段用掉一次，执行阶段就只剩两次。重复候选终止。人工确认后只复核原计划，不能靠确认跳过契约。
 
 | 发生的情况 | 下一步 |
 |---|---|
 | 普通语法错误、列不存在、列名歧义、超时 | 有改写器时，传递受限诊断并请求新候选。相同候选不反复执行 |
-| 没有行，或所有返回值均为空 | 可复核时间与枚举。没有新候选时保留原范围并返回 `empty` |
-| `COUNT(*)` 得到 0 | 这是有效业务结果，正常返回 |
+| 丢失测试账号过滤、换表、改分组 | 比对相邻两版已解析的 AST，返回具体子句，复核完整契约 |
+| 无法核实主键或发现会重复计费的联表 | 丢弃主查询结果，提示先消除重复订单再求和 |
+| 日期写坏或枚举超出目录 | 拒绝候选，用受控字段的小查询核对值域。提示只给出公开字典中确实存在的候选 |
+| 没有行，或所有返回值均为空 | 保留原范围并返回 `empty` |
+| `COUNT(*)` 得到 0 | 有时间覆盖且筛选合法才解释为零。v3 探针若发现整个时间窗无源数据，返回 `empty` |
 | 受保护字段、越权操作或其他策略拒绝 | 停止并记录原因。仅普通的 `sql_syntax` 解析错误可进入改写 |
 
 本地编译器用相同的意图与上下文重编译，遇到相同 SQL 会停止。模型路径可根据上一条 SQL 和精简错误提示生成不同候选。直接提交的 SQL、已审核的查询和固定归因计划没有自动改写器。下钻执行失败时会清掉不完整的结果，避免拿残缺的数据给出归因。
 
 可以读[模型修复测试](../tests/test_engine.py)中的 `test_remote_repair_uses_minimal_context_and_sanitized_diagnostics`。测试替身先返回含有不存在列 `wrong_key` 的查询。系统把错误列名和上一版 SQL 一起交给第二次请求，隐藏原始异常及文件路径。替身返回合法查询后，测试核对结果与参考 SQL 是否一致，并断言只发生一次改写。这个实验验证了调用链，无法据此估算真实模型修正错误的成功率。
 
-### 复盘一次真实的空结果
+### 把执行正确和口径正确分开
+
+问「2025 Q4 华东包含数码商品的订单，整单实付 GMV 是多少？」。**“包含”用来选订单，“整单”决定每个订单只能加一次。** 在工作台点「契约审计 → 重复计入整单」，依次查看三个版本。这是一组手写反例，金额来自实际执行。
+
+| 写法 | 结果（元） | 发生了什么 |
+|---|---:|---|
+| 直接把数码明细连到订单再求和 | 406,127.78 | 704 行对应 692 个主键，多加 14,045.90 元 |
+| `SUM(DISTINCT paid_amount)` | 102,831.56 | 不同订单的相同金额被合并 |
+| 用 `EXISTS` 筛选订单再求和 | 392,081.88 | 每个符合条件的订单保留一行 |
+
+这条查询在代码中经过四步。
+
+1. **先确定要证明什么。** [契约编译器](../backend/contracts/compiler.py)从已绑定的指标定义、独立问题和团队确认的指标 ID 取数。只继承槽位，不继承旧 SQL。此例需要 `orders.order_date` 的完整季度、华东、已支付、非测试用户、数码品类、整单金额和 `orders.order_id` 粒度。已确认的叫法会保留来源 ID，换指标时清除。
+2. **按作用域核对。** [字段绑定](../backend/contracts/binding.py)把别名映射回物理列。[来源追踪](../backend/contracts/scopes.py)检查派生表、公共表表达式和关联子查询。无关子查询里的过滤条件不能证明主查询已经筛掉测试账号。`LEFT JOIN` 右侧的 `ON` 条件也不能当作左表的 `WHERE`。日期允许等价的闭区间和半开区间。价格相同不构成订单相同。
+3. **在汇总前数主键。** [探针](../backend/contracts/probes.py)复制通过静态检查的查询树，保留数据源、关联和筛选，移除外部排序、分组与截断。对这条查询，投影换成下方两列。多层计划选择经过验证的事实层。主查询与探针在同一份固定快照上用两条独立只读连接并行，探针预算为 600 毫秒。两者都结束前，结果不会交给分析组件。
+
+   ```sql
+   SELECT COUNT(*) AS joined_rows, COUNT(DISTINCT o.order_id) AS base_keys
+   FROM orders o
+   JOIN users u ON u.user_id = o.user_id
+   JOIN order_items i ON i.order_id = o.order_id
+   JOIN products p ON p.product_id = i.product_id
+   WHERE o.order_date BETWEEN '2025-10-01' AND '2025-12-31'
+     AND u.region = '华东' AND u.is_test = 0
+     AND o.status = 'paid' AND p.category = '数码'
+   ```
+
+4. **复核改写前后的义务。** [校验器](../backend/contracts/verifier.py)记录各子句的移除项、新增项和此前通过却丢失的条件。修正拼错的列名只会留下表达式差分。删除测试账号过滤会额外点亮违约项。[修复提示](../backend/contracts/advice.py)列明要保留和要修正的条件，不读取参考答案或业务行。
+
+### 从模型原文追到一次真实的探针告警
+
+上面的金额案例是手写 SQL。要看 7B 的真实改写，打开 [H05 第 2 版](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=v3&split=blind&arm=full&case=H05&v=2)。在[归档](../backend/eval/v3/results.json)中按 `id` 找 H05，检查 `arms.full` 即可复核下面的过程。
+
+| 记录 | 可以直接读出的事实 |
+|---|---|
+| `calls[1]` 和 `arms.ast.calls[1]` | 第 127、125 次响应给出相同 SQL。按订单求平均配送天数，却直接关联了多条商品明细 |
+| `attempts[1].probes[0]` | 通过静态核验后，探针在聚合前数到 72 行和 66 个订单主键，标记 `multiplied`。该版的业务行不能发布 |
+| `calls[2].request` | 诊断提示把商品条件放进相关 `EXISTS`，并保留时间、测试标志、订单状态、区域、品类和平均值定义 |
+| `attempts[2]` 和 `values` | 第 128 次响应通过，66 行对应 66 单。最终值 3.515152 天，按参考精度为 3.52 天 |
+
+三组的 [trial](../backend/eval/v3/study.py) 共用生成适配器和安全执行路径。采集进程退出并归还 GPU 后，[judge](../backend/eval/v3/judge.py)才运行参考查询和被安全门允许的业务候选，补上 `evaluations`。判分信息不会进入模型诊断。[报告](REAL_LLM_AND_REDTEAM_REPORT.md)分别说明实验和交互入口在追问措辞、请求时限上的差别。
+
+<details>
+<summary>查看改写前后的差分截图</summary>
+
+[![改写修正了不存在的金额列，却删除了退款关联、季度范围和测试账号过滤，还改了分组](assets/contract-diff.png)](https://eason20050822.github.io/dataops-guard-agent/#/ask?lab=drift)
+
+</details>
+
+`Run.contract_audit` 随本轮结果返回。`attempts` 记录 SQL、核验项、差分、探针和诊断。审计表仍只存请求决策摘要。静态问数页从[独立文件](../frontend/public/data/contracts.json)按原回放 ID 读取审计信息，原 50 题和 60 题数据保持原样。
+
+**能证明到哪一步？** 扇出比等于 1 仍可能漏掉符合条件的订单，不能单靠这个数字证明答案正确。经核验的去重人数可在主键重复时保持不变。未支持的嵌套结构可能被保守拒绝。这里两条连接读取固定快照，若接入持续写入的生产库，应让二者共享一致性快照。按编号识别的条件聚合和敏感列会被拦截，但系统尚未提供跨查询隐私预算或多租户隔离。
+
+### 结果和参考一样，能证明 SQL 没丢条件吗？
+
+我从工作台回放中选出 49 条不同的 SQL。对每一条，每次只删除 `WHERE` 中的一个完整条件，其他子句保持原样。得到 210 条仍能返回数据的查询。契约逐条指出了丢失的义务。下面另用临时合成库回放这些被拒绝的候选，比较修改前后的完整结果。
+
+| 两份数据上的对照 | 条数 |
+|---|---:|
+| 两份都能从结果发现变化 | 165 |
+| 只有种子 42 能发现 | 2 |
+| 只有种子 73 能发现 | 2 |
+| 两份的结果都与各自原查询一致 | 41 |
+
+按原评测的浮点容差 0.011 比较，种子 42 有 43 条仍通过结果比对，其中 41 条连数值都没变。比如查华北季度平均配送天数，删去 `is_test = 0` 后，种子 42 的最大差只有 0.01 天。换成种子 73，第四季度从 3.28 变成 3.30 天。另一种情况是业务条件相互蕴含，删去某个约束在两份数据上都可能没有影响。显式契约仍要求保留这个条件。
+
+这项检查只覆盖单条件删除，也不说明 210 条查询都造成了实际损失。它独立于 7B 评测。运行 `python -m pytest -q -s tests/test_v3_mutations.py` 可重建[这两份对照](../tests/test_v3_mutations.py)。
+
+### 等探针的时间能代表成本吗？
+
+不能。主查询和计数查询共享机器资源。主查询自己也可能变慢，启动线程和重新审查计数 SQL 也花时间。
+
+我从 53 条已核对的回放中取出 47 条不同的联表 SQL，固定原 SQL 与快照，排除模型和重试。每条预热一次后做 8 组配对，轮换普通读取与并行探针的先后顺序。对每条查询先取 8 次配对差的中位数，再跨查询汇总。
+
+| 同一台机器的 376 对执行 | P50 | P95 |
+|---|---:|---:|
+| 只读主查询 | 4.317 ms | 9.723 ms |
+| 主查询与探针并行 | 9.285 ms | 15.231 ms |
+| 配对耗时增量 | **4.852 ms** | **6.037 ms** |
+| 主读完成后的等待 | 0.071 ms | 0.334 ms |
+
+在这份样本上，耗时增量的中位数为 **4.852 ms**，相对增幅中位数为 **112.6%**。补充分析按 47 条 SQL 有放回重采样 20,000 次，种子为 20270101，两个中位数的 95% 区间分别为 **[4.513, 5.066] ms** 和 **[106.3%, 119.6%]**。同一条 SQL 的 8 次重复始终一起抽取。
+
+小库上的绝对增量只有几毫秒，单看 SQL 执行成本已经翻倍。两个边际中位数相减也不等于配对差的中位数。计时包含只读连接、查询审查与线程调度，未隔离同机其他负载，不能外推到生产数仓。这项补充实验不参与 7B 评分。
+
+[原始配对耗时](../backend/eval/v3/probe_cost.json) · [测量方法](../scripts/profile_probes.py)。运行 `python -m scripts.profile_probes --check` 复算摘要，或用 `--output .local/new-profile.json` 在自己的机器重新计时。
+
+### 复盘旧版的一次空结果
 
 在[评测看板](https://eason20050822.github.io/dataops-guard-agent/#/eval)底部打开「故障注入 → H03 查看修复」。[实验](../backend/eval/repair_trial.py)只改动支付状态，故意把 `'paid'` 改成 `'completed'`。这条 SQL 语法合法，但在两套仿真数仓都没有匹配行。
 
-1. 空结果触发与正常问数相同的 `template_rewriter`。它只接收已经确定的指标及查询范围，不读取参考答案。
+1. 旧版故障注入通过 `template_rewriter` 重编译。它只接收已经确定的指标及查询范围，不读取参考答案。v3 在进入业务查询前即可发现这个枚举不合法。
 2. 重编译恢复支付状态，保留华东、2025 Q4 和按月分组。只读校验器复审、规范化 SQL 并加上 `LIMIT 200`。看板可分别查看故障、改写候选与实际执行文本。
 3. 独立参考 SQL 用 `EXISTS` 和 `NOT EXISTS` 选取订单，转换为整数分后按月求和。改写 SQL 使用左连接和汇总后取整。种子 42 的 12 月有效 GMV 为 140,278.10 元，种子 73 为 132,700.98 元，两个快照分别与自己的参照逐月相等才通过。
 4. [故障实验回归测试](../tests/test_repair_evidence.py)还会故意让改写结果偏一分、调换月份，或仅在第二套数仓改错范围。评分器必须拒绝这些结果。这里公布的是受控仿真记录，真实请求的安全审计日志只存指纹和决策等必要信息。
@@ -612,6 +703,12 @@ with TemporaryDirectory() as directory:
 .\.venv\Scripts\python.exe -m pytest -q tests/test_api.py tests/test_engine.py
 .\.venv\Scripts\python.exe -m pytest -q tests/test_attribution.py tests/test_analysis.py
 .\.venv\Scripts\python.exe -m pytest -q tests/test_guardrails.py tests/test_healing.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_contract_policy.py tests/test_contract_probes.py tests/test_contract_runtime.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_progressive_red.py tests/test_v3_transport.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_v3_holdout.py tests/test_v3_mutations.py tests/test_v3_publication.py
+.\.venv\Scripts\python.exe -m backend.eval.v3.replay --check
+.\.venv\Scripts\python.exe -m scripts.profile_probes --check
+.\.venv\Scripts\python.exe -m scripts.export_v3 --check
 .\.venv\Scripts\python.exe -m pytest -q tests/test_catalog.py tests/test_planner.py tests/test_memory.py
 .\.venv\Scripts\python.exe -m backend.eval.run_dataops_eval --check
 ```

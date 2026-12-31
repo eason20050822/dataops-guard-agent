@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { unzipSync, zipSync } from 'fflate'
 import { build } from 'vite'
 
 const root = resolve(import.meta.dirname, '..')
@@ -36,7 +37,7 @@ for (const [, url] of style.source.matchAll(/url\(\s*["']?([^"')]+)/gi)) {
 
 // Only published recordings belong here. Never let a captured question close a script tag.
 const records = []
-for (const name of ['demo', 'library', 'eval', 'conversations', 'real-llm']) {
+for (const name of ['demo', 'library', 'eval', 'conversations', 'real-llm', 'contracts', 'v3']) {
   const data = JSON.parse(await read(`public/data/${name}.json`))
   const json = JSON.stringify(data).replaceAll('<', '\\u003c')
   records.push(`<script type="application/json" id="replay-${name}">${json}</script>`)
@@ -74,7 +75,18 @@ const html = page.source
 assert.equal(inline.size, 0, 'Missing script, stylesheet or icon')
 assert(html.includes(policy) && html.includes('id="replay-eval"'), 'Incomplete HTML shell')
 
-const dir = resolve(root, 'standalone')
-await mkdir(dir, { recursive: true })
-await writeFile(resolve(dir, 'DataOps-GuardAgent.html'), html)
-console.log(`standalone/DataOps-GuardAgent.html  ${Buffer.byteLength(html)} bytes`)
+// Store one portable document. Use the ZIP epoch for reproducible headers,
+// independent of the build host. Measurement times live in the JSON records.
+const name = 'DataOps-GuardAgent.html'
+const bytes = Buffer.from(html, 'utf8')
+const zip = zipSync({ [name]: bytes }, { level: 9, mtime: new Date(1980, 0, 1) })
+const unpacked = unzipSync(zip)
+assert.deepEqual(Object.keys(unpacked), [name])
+assert(bytes.equals(unpacked[name]), 'ZIP differs from the verified HTML')
+for (const path of ['standalone', '../standalone']) {
+  const dir = resolve(root, path)
+  await mkdir(dir, { recursive: true })
+  await writeFile(resolve(dir, name), bytes)
+  await writeFile(resolve(dir, 'DataOps-GuardAgent.zip'), zip)
+}
+console.log(`standalone/${name}  ${bytes.length} bytes · ZIP ${zip.length} bytes`)

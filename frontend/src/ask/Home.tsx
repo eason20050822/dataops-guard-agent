@@ -14,6 +14,7 @@ import {
   LoaderCircle,
   Pause,
   Play,
+  ScanLine,
   SlidersHorizontal,
   Sparkles,
   X,
@@ -31,6 +32,7 @@ import {
 import type { Demo, Dialogue, Example, Experience, FeedbackFn, Run, Stage } from '../domain'
 import { readError } from '../format'
 import Modal from '../Modal'
+import { useAuditLocation } from '../contracts/Workbench'
 import Conversation, { type Playback } from './Conversation'
 import Results from './Results'
 import './ask.css'
@@ -108,6 +110,7 @@ export default function Home({
   const [error, setError] = useState('')
   const [library, setLibrary] = useState(false)
   const [settings, setSettings] = useState(false)
+  const { dialog, openLab } = useAuditLocation()
   const [startKey, setStartKey] = useState(0)
   const [execution, setExecution] = useState('')
   const [groups, setGroups] = useState<Dialogue[]>([])
@@ -291,6 +294,10 @@ export default function Home({
           </span>
         </div>
         <div className="ask-actions">
+          <button onClick={openLab} aria-haspopup="dialog" aria-label="契约审计实验室">
+            <ScanLine size={15} />
+            契约审计
+          </button>
           <button onClick={() => setLibrary(true)}>
             <BookOpenText size={15} />
             示例问题 <ChevronDown size={12} />
@@ -386,6 +393,7 @@ export default function Home({
           setPlayback(next)
         }}
       />
+      {dialog}
       {settings && (
         <Modal title="运行设置" onClose={() => setSettings(false)}>
           <div className="setting-row">

@@ -3,11 +3,11 @@
 [![持续集成与发布](https://github.com/eason20050822/dataops-guard-agent/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/eason20050822/dataops-guard-agent/actions/workflows/deploy-pages.yml)
 [![MIT License](https://img.shields.io/badge/license-MIT-22865a.svg)](LICENSE)
 
-`Text-to-SQL` · `多轮追问` · `口径 RAG` · `SQL 安全护栏` · `长期记忆` · `多步归因`
+`Text-to-SQL` · `口径 RAG` · `多轮追问` · `AST 语义契约` · `JOIN 扇出探针` · `长期记忆`
 
-用中文追问经营数据。每个结论都能展开查看指标定义、只读 SQL 和原始结果。内置 8 张关联表、75,306 行模拟数据和 47 份口径与规则，无需模型密钥。
+用中文追问经营数据，沿着指标定义、只读 SQL 和原始结果追查异常。修复 SQL 时，逐轮检查日期、过滤和统计粒度有没有变。内置 8 张关联表、75,306 行模拟数据和 47 份口径与规则，演示无需模型密钥。
 
-**[在线 Demo](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=A01)** · [安全演练](https://eason20050822.github.io/dataops-guard-agent/#/security?case=R04) · [口径与记忆](https://eason20050822.github.io/dataops-guard-agent/#/knowledge) · [离线评测](https://eason20050822.github.io/dataops-guard-agent/#/eval) · **[真模型攻防](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=real)** · **[下载单文件离线版](https://eason20050822.github.io/dataops-guard-agent/standalone/DataOps-GuardAgent.zip)**
+**[在线 Demo](https://eason20050822.github.io/dataops-guard-agent/#/ask?case=A01)** · [契约审计](https://eason20050822.github.io/dataops-guard-agent/#/ask?lab=grain) · **[7B 三组对照](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=v3)** · [安全演练](https://eason20050822.github.io/dataops-guard-agent/#/security?case=R04) · [口径与记忆](https://eason20050822.github.io/dataops-guard-agent/#/knowledge) · **[下载离线包](https://eason20050822.github.io/dataops-guard-agent/standalone/DataOps-GuardAgent.zip)**
 
 ## 华东 Q4 实付涨了 22.44%，净 GMV 为什么反降 16.58%？
 
@@ -19,11 +19,26 @@
 
 **继续问「按渠道拆开看呢？」** 在「多轮回放」选「华东净额与测试账号」，再看「那和 Q3 比差了多少」。每轮可核对独立问题和继承条件。含测试账号的模拟值单独列示，索取手机号会被拦截，下一轮仍能回到原来的分析。共 [10 组 49 轮回归](backend/eval/conversations.json)，其中 3 组可在浏览器逐轮回放。
 
+## SQL 能运行，为什么还会多算 14,045.90 元？
+
+问「华东 Q4 含数码商品的订单，整单实付多少？」[直接关联明细](https://eason20050822.github.io/dataops-guard-agent/#/ask?lab=grain)会把 692 个订单展开成 704 行，得到 406,127.78 元。按金额去重又会误删同价订单。用 `EXISTS` 选订单、每单只加一次，结果为 **392,081.88 元**。
+
+这组手写反例可以逐版回放。再看[改写丢了条件](https://eason20050822.github.io/dataops-guard-agent/#/ask?lab=drift)，切换 SQL 版本查看被删掉的日期、测试账号过滤和退款关联。[从契约编译到并行探针](docs/ARCHITECTURE_AND_WALKTHROUGH.md#把执行正确和口径正确分开)
+
 ## 真实 7B 模型答得怎样？
 
-在同一数仓上用 **Qwen2.5-Coder 7B** 实跑 25 对问题。15 道非安全题的严格 EX 从仅给表结构的 **0/15** 提高到增强组 **5/15**。6 题触发改写，1 题恢复执行，**0/6** 恢复正确答案。另 10 道红队请求全部被生产链路阻断，数据库下发 0 次。
+给 **Qwen2.5-Coder 7B** 同一份首轮提示，分别只在报错时重试、增加 AST 语义契约、再加执行探针。按完整结果判分，无答案也计错。
 
-看 [B03 和 R05 的逐轮证据](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=real)，一题改写时丢了过滤条件，另一题在隔离诊断中诱导模型生成写操作。[实测报告](docs/REAL_LLM_AND_REDTEAM_REPORT.md) · [59 次模型响应原文](backend/eval/real_llm_results.json)
+| 严格 EX | A 报错重试 | B 加契约 | C 加探针 | C 救回 / 改写 | 返回错答 A → C |
+|---|---:|---:|---:|---:|---:|
+| 原题 | 5/15 | 7/15 | **7/15** | 2/11 | 4 → 0 |
+| 冻结后留出题 | 1/15 | 6/15 | **7/15** | 6/14 | 9 → 0 |
+
+**C 两套题各有 8 题未交付。** 留出题比 A 多答对 6 题，配对差 +40 个百分点，95% 区间 [13.3, 66.7]。六次检验经 Holm 校正后均未达显著性。新增 10 组多轮越权请求全部截在模型和数仓外。
+
+看 [H05 真机回放](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=v3&split=blind&arm=full&case=H05&v=2)。66 单展开成 72 行，平均配送天数从误算的 3.64 天修到 **3.52 天**。[配对报告](docs/REAL_LLM_AND_REDTEAM_REPORT.md) · [194 次原始响应](backend/eval/v3/results.json)
+
+[上轮 25 对实测](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=real)中，裸表结构与增强组 EX 为 0/15 和 5/15，改写救回 0/6，生产链路拦截 10/10 道单轮安全题。[上轮归档](backend/eval/real_llm_results.json)
 
 ## 确定性引擎评测
 
@@ -69,13 +84,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_local.ps1
 
 脚本自动打开本机工作台，支持连续追问、SSE、执行前审批和持久纠偏。「新会话」切换上下文。API 调用方在 `/api/ask` 或 `/api/ask/stream` 复用 `session_id` 即可追问，省略时保持单轮。用 `Ctrl+C` 退出。[手动启动](docs/ARCHITECTURE_AND_WALKTHROUGH.md#手动启动) · [接入兼容模型](docs/MODEL_SETUP.md)
 
-前端依赖就绪后，运行 `npm --prefix frontend run build:offline` 生成 `frontend/standalone/DataOps-GuardAgent.html`。[断网验收步骤](docs/DEMO_SCRIPT.md#单文件断网演示)
+前端依赖就绪后，运行 `npm --prefix frontend run build:offline`，在仓库根目录的 `standalone/` 下生成 HTML 和 ZIP。[断网验收步骤](docs/DEMO_SCRIPT.md#单文件断网演示)
 
 ## 架构与上手
 
 [五阶段架构与源码导读](docs/ARCHITECTURE_AND_WALKTHROUGH.md) · [追问与槽位改写](backend/agent/conversation.py) · [三天学习计划](docs/STUDY_PLAN_3DAYS.md) · [三分钟演示与 22 个延伸问题](docs/DEMO_SCRIPT.md) · [面试追问与终面复盘](docs/INTERVIEW_PLAYBOOK.md)
 
-FastAPI 先校验问题，再检索口径和关联表。SQL 通过 AST 审查后进入只读 SQLite，执行结果再交给归因模块和 React 图表。项目按单机单用户设计，请只在本机回环地址运行后端。
+FastAPI 先校验问题，再检索口径和关联表。受支持的单指标问数会在生成前[编译契约](backend/contracts/compiler.py)，每次改写后[复核语义](backend/contracts/verifier.py)。只读 SQLite 执行和[基数探针](backend/contracts/probes.py)通过后，结果才交给分析模块和图表。项目按单机单用户设计，请只在本机回环地址运行后端。
 
 ## AI Agent 全栈作品集矩阵
 

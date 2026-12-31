@@ -1,0 +1,13 @@
+{
+  "observed_from_utc": "2026-12-31T19:54:17.7228953Z",
+  "observed_to_utc": "2026-12-31T19:54:18.6610071Z",
+  "device": "Vulkan0",
+  "adapter": "Intel(R) RaptorLake-S Mobile Graphics Controller",
+  "device_type": "PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU",
+  "driver": "101.7077 (1661861)",
+  "source": "vulkaninfo + Windows Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine / GPUProcessMemory",
+  "matched_by_pid_and_adapter_luid": true,
+  "peak_engine_sample_pct": 108,
+  "dedicated_bytes": 0,
+  "shared_bytes": 5049212928
+}

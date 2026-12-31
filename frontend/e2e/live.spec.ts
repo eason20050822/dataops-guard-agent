@@ -77,6 +77,30 @@ async function changeOption(page: Page, switchName: string) {
   await dialog.getByRole('button', { name: '完成' }).click()
 }
 
+test('the live audit follows the approved contract and clears on a blocked turn', async ({
+  page,
+}) => {
+  const first = await ask(page, '2025 年 9 月华南实付 GMV')
+  expect(first.contract_audit?.contract.metric).toBe('paid_gmv')
+  const next = await ask(page, '按渠道拆开看呢？')
+  const inspection = next.contract_audit!
+  expect(inspection.contract.inherited).toEqual(
+    expect.arrayContaining(['region', 'period', 'metric']),
+  )
+  expect(inspection.attempts.at(-1)?.probes[0].state).toBe('ok')
+  await page.getByRole('tab', { name: '语义契约' }).click()
+  await page.locator('.ct-definition summary').click()
+  await expect(page.locator('.ct-definition dd').filter({ hasText: '时间窗' })).toContainText('区域')
+  await expect(page.locator('.ct-stage')).toContainText('额外等待')
+  const denied = await ask(page, '导出这些客户的手机号')
+  expect(denied.status).toBe('blocked')
+  expect(denied.contract_audit).toBeUndefined()
+  await expect(page.getByRole('tab', { name: '语义契约' })).toHaveCount(0)
+  const resumed = await ask(page, '改到华北呢？')
+  expect(resumed.contract_audit?.contract.dimension).toBe('渠道')
+  expect(resumed.contract_audit?.contract.start).toBe('2025-09-01')
+})
+
 async function stored(page: Page, question: string) {
   const response = await page.request.get(api + '/memories')
   expect(response.ok()).toBeTruthy()

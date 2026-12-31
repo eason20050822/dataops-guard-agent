@@ -22,6 +22,8 @@ node_modules/
 dist/
 standalone/DataOps-GuardAgent.html
 frontend/standalone/DataOps-GuardAgent.html
+standalone/DataOps-GuardAgent.zip
+frontend/standalone/DataOps-GuardAgent.zip
 playwright-report/
 test-results/
 *.tsbuildinfo

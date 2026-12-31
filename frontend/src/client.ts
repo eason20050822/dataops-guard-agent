@@ -65,7 +65,7 @@ function post<T>(path: string, body: unknown) {
 }
 
 async function asset<T>(
-  name: 'demo' | 'library' | 'eval' | 'conversations' | 'real-llm',
+  name: 'demo' | 'library' | 'eval' | 'conversations' | 'real-llm' | 'contracts' | 'v3',
 ): Promise<T> {
   if (standalone) {
     const record = document.getElementById('replay-' + name)?.textContent
@@ -91,6 +91,15 @@ export const loadReport = () => (source === 'demo' ? asset<Report>('eval') : req
 export const loadLibrary = () => asset<Example[]>('library')
 export const loadDialogues = () => asset<Dialogue[]>('conversations')
 export const loadRealReport = () => asset<RealReport>('real-llm')
+export const loadStudy = () => asset<import('./contracts/types').Study>('v3')
+type Inspection = import('./contracts/types').Inspection
+let inspections: Promise<Inspection> | undefined
+export function loadInspections() {
+  return (inspections ??= asset<Inspection>('contracts').catch((error) => {
+    inspections = undefined
+    throw error
+  }))
+}
 export const loadAudit = () => request<Audit[]>('/audit')
 export const approve = (id: string) => post<Run>('/confirm/' + encodeURIComponent(id), {})
 export const testAttack = async (attack: Attack) =>

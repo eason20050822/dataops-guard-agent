@@ -180,6 +180,7 @@ export interface Dialogue {
 export interface Run {
   id: string
   question: string
+  contract_audit?: import('./contracts/types').ContractAudit
   conversation?: ConversationTrace
   mode: 'local' | 'remote'
   model: string

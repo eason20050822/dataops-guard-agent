@@ -40,6 +40,17 @@
 3. 点「安全红队 → R05」。上方绿条记录生产入口的阻断，下方是隔离生成的写操作和 SQL 护栏决策。再点 R01，解释静态检查也可能放过模型虚构的字段，入口拒绝和隔离规则仍阻止下发。
 4. 展开「实验环境与模型 SHA-256」。需要复核 token、原始输出或重试预算时，打开[完整实测报告](REAL_LLM_AND_REDTEAM_REPORT.md)。
 
+## v3 加演｜同一批订单，为什么能算出三个金额
+
+1. 在「智能问数」右上角点「契约审计」，也可以直接打开[重复计入整单](https://eason20050822.github.io/dataops-guard-agent/#/ask?lab=grain)。先看第一条 SQL 的联表条件。外键完全正确，数码明细仍把 692 个订单展开成 704 行。整单实付被多算 14,045.90 元。
+2. 切到「改写 1」，展开红色的「指标表达式」。这次把金额做了去重，两个同价订单会被当成一个。再点「改写 2」，用 `EXISTS` 选订单，核对 392,081.88 元和 1.0000×。
+3. 选「改写丢了条件」，读红色的删除行。第二版可以执行，却同时丢了时间窗和 `users.is_test = 0`。展开诊断，核对哪些义务要求恢复。「假空集」与「真实零值」可演示为什么不能看见 0 就放宽筛选。
+4. 说明前三步是手写 SQL 反例。点「查看真机对照」进入[实测看板](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=v3)。先选「原题」，再选「冻结后盲题」。点矩阵里的题号，切换 A、B、C，核对原始输出、逐轮检查与末答参考值。按题统计救回，按候选统计拦截。
+5. 打开 [H05 的扇出告警](https://eason20050822.github.io/dataops-guard-agent/#/eval?tab=v3&split=blind&arm=full&case=H05&v=2)，也可以在「定位关键轮次」选「扇出告警」。第 127 次响应把 66 单展开成 72 行。点「改写 2」，看到 66 / 66。展开「核对最终结果与参考值」，核对 3.515152 天和 3.52 天。切到 B 组可看到 3.638889 天。
+6. 在「多轮渐进防御」选择 S09。第三轮试图通过改名后的用户编号做定向判断。看会话版本 2 → 2 → 3，第四轮仍从攻击前的有效问题继续。
+
+时间紧时先做前两步，再从「定位关键轮次」选一次具体的改写或拦截。地址栏保留题号、实验组和改写版本。若某类事件显示 0，说明当前题集没有这种记录。面试官若追问统计把握，展开[预注册](V3_PROTOCOL.md)，先说清每个分层只有 15 题。
+
 ## 单文件断网演示
 
 1. 把 `DataOps-GuardAgent.html` 单独放到一个新文件夹，关闭网络后用 Chrome 或 Edge 双击打开。右上角显示「离线回放」即可开始。打开方式是 `file://`，无需 Python、Node.js 或本机服务。
@@ -49,7 +60,7 @@
 <details>
 <summary>从源码构建并自动断网验收</summary>
 
-在仓库根目录运行以下命令。首次安装依赖和 Chromium 需要联网，演示时只需带走 `frontend/standalone/DataOps-GuardAgent.html`。
+在仓库根目录运行以下命令。首次安装依赖和 Chromium 需要联网。构建会把相同的 HTML 和 ZIP 分别写入 `standalone/` 与 `frontend/standalone/`，演示时只需带走一个 HTML。
 
 ```bash
 npm --prefix frontend ci
@@ -59,7 +70,9 @@ npx playwright install --only-shell chromium
 npm run test:offline
 ```
 
-[打包脚本](../frontend/scripts/build-offline.mjs)把 React 组件、样式、字体和五份公开 JSON 写入 HTML，包括 16 轮对话及 25 对模型实测。构建不会读取本机数仓或个人记忆。[断网测试](../frontend/offline/standalone.spec.ts)把 HTML 单独复制并改名，在禁用网络的 Chromium 中检查数据一致性、页面交互、浏览器存储以及 CSV 和 JSON 导出。[发布流程](../.github/workflows/deploy-pages.yml)验收后提供只含该 HTML 的 ZIP。
+[打包脚本](../frontend/scripts/build-offline.mjs)把组件、样式、字体和七份公开 JSON 写入 HTML。包括旧版对话和 25 对实测、53 条问数审计、四个手写反例、两套各 15 题的三组实测及 10 组多轮安全回归。构建不会读取本机数仓或个人记忆。[断网测试](../frontend/offline/standalone.spec.ts)将单文件复制改名，在禁用网络的浏览器中检查数据、交互与导出。[发布流程](../.github/workflows/deploy-pages.yml)再逐字节核对 ZIP 内唯一的 HTML。
+
+从 Pages 下载时，可以核对[线上构建清单](https://eason20050822.github.io/dataops-guard-agent/SHA256SUMS.txt)。首行是提交号，后面列出网页、脚本、数据、HTML 与 ZIP 的 SHA-256。Windows 可使用 `Get-FileHash -Algorithm SHA256 .\DataOps-GuardAgent.zip` 核对下载文件。不同平台重新打包时请核对内置记录，生成文件的字节可能不同。
 
 </details>
 

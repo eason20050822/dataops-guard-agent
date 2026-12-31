@@ -94,6 +94,8 @@ $py = ".\.venv\Scripts\python.exe"
 
 ## 第三天　修复查询与记住术语
 
+先去问数页的「契约审计」看一次“改写丢了条件”。试着在第二版 SQL 里指出少了哪些筛选，再对照红色删除行。继续读 [v3 的改写循环](../backend/contracts/runtime.py)，跟着 `prepare → execute → _attempt` 看上次通过的条件如何传给下一次。手写案例能解释机制，判断 7B 实际救回几题要看[分层报告](REAL_LLM_AND_REDTEAM_REPORT.md)。
+
 **第 5 份源码，30 分钟**　打开 [agent/healing.py](../backend/agent/healing.py)。`validate_plan` 先检查计划，`run_with_repair` 在执行时接续之前的修复历史。`_problem` 区分可修复错误和安全拒绝。每个候选都要再次审查，不能为了得到非空结果而放宽筛选。
 
 ### 实验 3　缩短改写预算

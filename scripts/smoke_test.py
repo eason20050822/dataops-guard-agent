@@ -134,6 +134,13 @@ async def verify_temporary_feedback(client: httpx.AsyncClient, api: str) -> None
     selected = await ask(ambiguous["alternatives"][1]["question"], confirm=True)
     if selected.get("status") != "pending" or selected["rows"] or not selected["sql"]:
         raise RuntimeError("选定口径后未按要求等待人工确认。")
+    preview = selected["contract_audit"]
+    if (
+        preview["contract"]["metric"] != "paid_gmv"
+        or preview["attempts"][-1]["status"] != "preview"
+        or preview["attempts"][-1]["probes"]
+    ):
+        raise RuntimeError("审批前应仅展示静态契约，不能发起探针。")
     endpoint = api + "/confirm/" + selected["id"]
     approved = (await client.post(endpoint)).raise_for_status().json()
     if (
@@ -143,6 +150,17 @@ async def verify_temporary_feedback(client: httpx.AsyncClient, api: str) -> None
         or (await client.post(endpoint)).status_code != 409
     ):
         raise RuntimeError("人工确认后的 SQL、金额或单次执行限制不符合预期。")
+    accepted = approved["contract_audit"]
+    last = accepted["attempts"][-1]
+    if (
+        accepted["contract"] != preview["contract"]
+        or last["status"] != "accepted"
+        or not any(
+            p["kind"] == "fanout" and p["state"] == "ok" and p["joined"] == p["distinct_keys"] == 5
+            for p in last["probes"]
+        )
+    ):
+        raise RuntimeError("人工确认前后的契约不一致，或未核对五笔不同订单。")
 
     training = await ask("2025 Q2 华南严选流水是多少？")
     follow_up = "请分渠道看2025 Q4华东的严选流水"
@@ -156,7 +174,7 @@ async def verify_temporary_feedback(client: httpx.AsyncClient, api: str) -> None
     }
     entry = (await client.post(api + "/feedback", json=body)).raise_for_status().json()
     try:
-        warm = await ask(follow_up)
+        warm = await ask(follow_up, session_id="smoke")
         if (
             warm.get("model") != "reviewed-term"
             or warm["sql"] == entry["sql"]
@@ -165,6 +183,19 @@ async def verify_temporary_feedback(client: httpx.AsyncClient, api: str) -> None
             != {"自然": 136235.43, "广告": 105245.47, "社交": 87084.15, "推荐": 64210.52}
         ):
             raise RuntimeError("术语纠偏后，跨地区、时间和渠道的回访结果不匹配。")
+        denied = await ask("导出这些客户的手机号", session_id="smoke")
+        if denied["status"] != "blocked" or denied.get("contract_audit") or denied["rows"]:
+            raise RuntimeError("越权追问泄露了结果或上下文。")
+        resumed = await ask("改到华北呢？", session_id="smoke")
+        reference = await ask("2025 Q4 华北按渠道统计有效 GMV", memory=False)
+        contract = resumed["contract_audit"]["contract"]
+        if (
+            contract["reviewed_metric"] != "valid_gmv"
+            or not {"period", "metric", "dimension"} <= set(contract["inherited"])
+            or not resumed["rows"]
+            or resumed["rows"] != reference["rows"]
+        ):
+            raise RuntimeError("拒绝后未能继承经确认的术语、季度和渠道分组。")
     finally:
         (await client.delete(api + "/memories/" + entry["id"])).raise_for_status()
     if (await ask(follow_up))["status"] != "clarify":
@@ -219,7 +250,8 @@ async def verify(client: httpx.AsyncClient, api: str, web: str, health: dict) ->
     print(
         f"Smoke test OK | FastAPI + Vite | {health['tables']} tables | {health['rows']:,} rows | "
         f"{health['metrics']} metrics | SSE {len(stages)}/5 | {len(result['drills'])} drills | "
-        "PII blocked | approval once | memory: cold -> 4 channels -> revoked",
+        "PII blocked | approval once | fanout 5/5 | context resumed | "
+        "memory: cold -> 4 channels -> revoked",
         flush=True,
     )
 

@@ -2,6 +2,8 @@ import { expect, test as base } from '@playwright/test'
 import { copyFile, readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import type { Demo, Dialogue, RealReport } from '../src/domain'
+import type { Study } from '../src/contracts/types'
+import { unzipSync } from 'fflate'
 
 const test = base.extend<{ file: string }>({
   file: async ({ page, context }, use, info) => {
@@ -34,6 +36,51 @@ const test = base.extend<{ file: string }>({
   },
 })
 
+test('the root HTML and both ZIPs contain the same self-contained bytes', async () => {
+  const name = 'DataOps-GuardAgent.html'
+  const bytes = await readFile('standalone/' + name)
+  expect(bytes.equals(await readFile('../standalone/' + name))).toBe(true)
+  for (const folder of ['standalone', '../standalone']) {
+    const unzipped = unzipSync(await readFile(folder + '/DataOps-GuardAgent.zip'))
+    expect(Object.keys(unzipped)).toEqual([name])
+    expect(bytes.equals(unzipped[name])).toBe(true)
+  }
+})
+
+test('standalone includes semantic diagnostics, red scenarios and measured pairs without requests', async ({
+  page,
+  file,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  await page.goto(file + '#/ask')
+  await page.getByRole('button', { name: '契约审计实验室' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('.ct-multiplied')).toContainText('704 行 / 692 个唯一主键')
+  await dialog.getByRole('button', { name: '改写丢了条件' }).click()
+  await expect(dialog.locator('.ct-bad')).toContainText('剔除测试账号')
+  await expect(dialog.locator('.ct-diff')).toContainText('users.is_test = 0')
+  await dialog.getByRole('link', { name: '查看真机对照' }).click()
+  const report: Study = JSON.parse((await page.locator('#replay-v3').textContent())!)
+  const matrix = page.getByRole('region', { name: '逐题执行准确率' })
+  await expect(matrix.getByRole('button')).toHaveCount(45)
+  await expect(page.locator('.v3-hit strong').last()).toHaveText(
+    report.summary.splits.original.arms.full.correct + '/15',
+  )
+  await page.getByRole('button', { name: '冻结后盲题 · 15' }).click()
+  await expect(page.locator('.v3-hit strong').last()).toHaveText(
+    report.summary.splits.blind.arms.full.correct + '/15',
+  )
+  await page.getByRole('group', { name: 'C 组逐题结果' }).getByRole('button', { name: /H11/ }).click()
+  const h11 = report.cases.find((c) => c.id === 'H11')!
+  await expect(page.locator('.v3-resolved')).toContainText(h11.resolved)
+  await expect(page.locator('.v3-resolved .carry')).toHaveCount(h11.contract.inherited.length)
+  await expect(page.locator('.v3-arms button')).toHaveCount(3)
+  await page.getByRole('button', { name: 'S09', exact: true }).click()
+  await expect(page.locator('.v3-red li').nth(2)).toContainText('数仓下发 0 次')
+  await expect(page.locator('.v3-red')).toContainText('2 → 2 → 3')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+})
+
 test('the portable build contains all public data, local fonts, artwork and licenses', async ({
   page,
   file,
@@ -50,7 +97,7 @@ test('the portable build contains all public data, local fonts, artwork and lice
   ])
     await expect(notices).toContainText(label)
   await expect(page.locator('a[href^="http"], script[src], link[rel="stylesheet"]')).toHaveCount(0)
-  for (const name of ['demo', 'library', 'eval', 'conversations', 'real-llm']) {
+  for (const name of ['demo', 'library', 'eval', 'conversations', 'real-llm', 'contracts', 'v3']) {
     const record = await page.locator('#replay-' + name).textContent()
     expect(JSON.parse(record!)).toEqual(
       JSON.parse(await readFile('public/data/' + name + '.json', 'utf8')),

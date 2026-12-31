@@ -491,7 +491,7 @@ export default function App() {
               (report ? (
                 <Evaluation
                   report={report}
-                  real={tab === 'real'}
+                  tab={tab}
                   onAsk={requestOpen}
                   onSecurity={(id) => {
                     location.hash = '/security?case=' + encodeURIComponent(id)
@@ -522,6 +522,11 @@ export default function App() {
           <h3>检查过程与安全决策</h3>
           <p>
             执行轨迹会显示对应口径、关联表、SQL 和实际耗时。安全演练可以逐条查看策略如何处理敏感请求。
+          </p>
+          <h3>找出能执行的错 SQL</h3>
+          <p>
+            在「契约审计」里切换三版 SQL，看明细关联如何重复计算订单金额。打开「评测看板 → v3
+            语义契约对照」，点任一格可核对真实 7B 输出、改写原因和参考答案。
           </p>
           {standalone ? (
             <>

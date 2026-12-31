@@ -2,9 +2,11 @@
 
 **先跑项目可以跳过所有密钥配置。** 默认 `auto` 且 `DATAOPS_API_KEY` 为空时，系统用本地 SQL 编译器执行真实 SQLite 查询。[公开控制台](https://eason20050822.github.io/dataops-guard-agent/#/ask) 只回放已录制结果，切换模型请使用本机版。
 
-若只想复核本机 7B 模型在 25 对问题上的表现，先读[配对实验报告](REAL_LLM_AND_REDTEAM_REPORT.md)。`python -m backend.eval.real_llm --check` 使用留存响应重新计分。重新推理需另备匹配的 GGUF 和推理程序，按报告末尾命令启动临时服务。
+复核 7B 结果不需要模型。`python -m backend.eval.real_llm --check` 重放旧版 25 对，`python -m backend.eval.v3.replay --check` 重建 v3 两套题的三组提示、契约判定与配对统计。重新推理需另备匹配的 GGUF 和推理程序。参见[配对实验报告](REAL_LLM_AND_REDTEAM_REPORT.md)与[冻结方案](V3_PROTOCOL.md)。
 
 ## 1. 选择运行方式
+
+**想重跑本机 7B 评测时，使用[专用采集命令](REAL_LLM_AND_REDTEAM_REPORT.md#复核-v3)。** 采集器的 HTTP 超时为 240 秒。本次集显实测中，194 次响应有 153 次超过交互适配器 35 秒的请求预算。现场演示建议用默认本地编译器和已归档的 7B 回放。
 
 | 目标 | `DATAOPS_LLM_MODE` | `DATAOPS_API_KEY` | 问数行为 |
 |---|---|---|---|
@@ -82,7 +84,7 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/health' |
 | HTTP 404、400 | 检查基础路径、模型 ID 及该模型是否接受上述参数。仅提供 Responses 接口的服务不适用 |
 | HTTP 429 或超时 | 先核对配额与限流，再检查本地模型是否完成加载。适配器连接超时 5 秒、读超时 30 秒，不自动使用系统代理 |
 | 模型返回内容不完整 | 检查有无输出截断、额外解释、工具调用或不受支持的压缩响应。改用可直接输出短 SQL 的模型 |
-| SQL 通过检查但数字异常 | 对照生效口径、统计粒度、时间筛选和支付状态。只读检查无法证明业务逻辑正确 |
+| SQL 通过检查但数字异常 | 打开「语义契约」核对生效口径、分组、筛选与联表基数。安全审查不会证明业务逻辑正确。未绑定单指标时请手工复核 |
 
 **验证范围**。仓库提供[模拟传输测试](../tests/test_llm.py)和[本机回环 HTTP 测试](../tests/test_compat_service.py)，验证请求格式、凭据边界和修复流程。首次安装开发依赖后，可从根目录执行以下命令复验，无需连接模型提供商。
 

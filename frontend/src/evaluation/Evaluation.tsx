@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, useState } from 'react'
 import { BookOpen, Download } from 'lucide-react'
 import type { Report } from '../domain'
 import Cases from './Cases'
@@ -7,6 +7,8 @@ import Retrieval from './Retrieval'
 import RealLLM from './RealLLM'
 import { fraction, measures, models, percent, type EvaluationProps } from './metrics'
 import './evaluation.css'
+
+const ContractStudy = lazy(() => import('../contracts/Study'))
 
 function download(report: Report) {
   const payload = new Blob([JSON.stringify(report, null, 2)], {
@@ -55,14 +57,16 @@ function Method({ report }: { report: Report }) {
   )
 }
 
-export default function Evaluation({ real, ...props }: EvaluationProps & { real: boolean }) {
+export default function Evaluation({ tab, ...props }: EvaluationProps & { tab: string | null }) {
+  const real = tab === 'real'
+  const v3 = tab === 'v3'
   const { report } = props
   const [methodOpen, setMethodOpen] = useState(false)
   const full = report.architectures.find((a) => a.id === 'full')
   const switcher = (
     <div className="ev-mode" role="group" aria-label="评测视图">
       <button
-        aria-pressed={!real}
+        aria-pressed={!real && !v3}
         onClick={() => {
           location.hash = '/eval'
         }}
@@ -77,9 +81,18 @@ export default function Evaluation({ real, ...props }: EvaluationProps & { real:
       >
         真模型实弹 &amp; 红队攻防
       </button>
+      <button
+        aria-pressed={v3}
+        onClick={() => {
+          location.hash = '/eval?tab=v3'
+        }}
+      >
+        v3 语义契约对照
+      </button>
     </div>
   )
   if (real) return <RealLLM switcher={switcher} />
+  if (v3) return <ContractStudy switcher={switcher} />
 
   return (
     <div className="ev-page">

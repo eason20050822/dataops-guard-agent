@@ -14,16 +14,19 @@ import {
   Copy,
   Database,
   Fingerprint,
+  ListChecks,
   ShieldCheck,
   ShieldX,
   Wrench,
   X,
 } from 'lucide-react'
 import type { Audit, Experience, Match, Metric, Repair, Run, Stage } from '../domain'
+import AuditView from '../contracts/AuditView'
+import { useRunAudit } from '../contracts/Workbench'
 import './evidence.css'
 
 type Props = { metrics: Metric[]; run: Run; selected: number; notify: (message: string) => void }
-type Tab = 'trace' | 'metrics' | 'sql' | 'memory'
+type Tab = 'trace' | 'metrics' | 'sql' | 'memory' | 'contract'
 
 const stages = ['意图与权限', '口径与表关联', 'SQL 与安全审查', '执行与自愈', '统计分析与可视化']
 const states = {
@@ -460,13 +463,17 @@ function AuditRecord({ audit }: { audit: Audit }) {
 function EvidencePanel({ run, metrics, selected, notify }: Props) {
   const id = useId()
   const [tab, setTab] = useState<Tab>(run.status === 'pending' ? 'sql' : 'trace')
+  const inspection = useRunAudit(run)
   const tabs = [
     { key: 'trace', text: '执行轨迹', icon: Activity, count: null },
     { key: 'metrics', text: '业务口径', icon: BookOpen, count: run.metrics.length },
     { key: 'sql', text: 'SQL 审计', icon: Code2, count: run.sql ? 1 + run.drills.length : 0 },
+    { key: 'contract', text: '语义契约', icon: ListChecks, count: inspection?.attempts.length ?? 0 },
     { key: 'memory', text: '召回记忆', icon: Brain, count: run.memories.length },
   ] as const
-  const visible = tabs.filter((item) => item.key !== 'memory' || item.count > 0)
+  const visible = tabs.filter(
+    (item) => (item.key !== 'memory' || item.count > 0) && (item.key !== 'contract' || inspection),
+  )
   const decision = run.audit?.decision
   const Badge =
     decision === 'allow'
@@ -538,6 +545,7 @@ function EvidencePanel({ run, metrics, selected, notify }: Props) {
         {tab === 'trace' && <Trace run={run} selectTab={activate} />}
         {tab === 'metrics' && <Metrics run={run} />}
         {tab === 'sql' && <SqlAudit key={selected} run={run} selected={selected} notify={notify} />}
+        {tab === 'contract' && inspection && <AuditView {...inspection} />}
         {tab === 'memory' && <Memory items={run.memories} metrics={metrics} notify={notify} />}
       </div>
       {run.audit && <AuditRecord audit={run.audit} />}
