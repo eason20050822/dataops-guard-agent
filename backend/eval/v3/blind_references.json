@@ -1,0 +1,207 @@
+[
+  {
+    "id": "H01",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "渠道",
+          "整单实付GMV"
+        ],
+        "ordered": false,
+        "sql": "WITH family AS (SELECT DISTINCT i.order_id FROM products p JOIN order_items i USING(product_id) WHERE p.category='家居') SELECT a.channel, ROUND(SUM(b.paid_amount),2) AS revenue FROM family f INNER JOIN orders b ON b.order_id=f.order_id INNER JOIN users a ON a.user_id=b.user_id WHERE a.region='华南' AND b.status='paid' AND a.is_test=0 AND b.order_date>='2024-07-01' AND b.order_date<'2024-10-01' GROUP BY a.channel"
+      }
+    ]
+  },
+  {
+    "id": "H02",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "区域",
+          "订单退款率"
+        ],
+        "ordered": false,
+        "sql": "SELECT u.region, ROUND(100.0 * COUNT(DISTINCT r.order_id) / COUNT(DISTINCT o.order_id), 2) AS pct FROM users u JOIN orders o ON o.user_id=u.user_id JOIN order_items l ON l.order_id=o.order_id JOIN products p ON p.product_id=l.product_id LEFT JOIN refunds r ON r.order_id=o.order_id WHERE p.category='运动' AND o.order_date LIKE '2025-05-%' AND o.status='paid' AND u.channel='广告' AND u.is_test=0 GROUP BY u.region"
+      }
+    ]
+  },
+  {
+    "id": "H03",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "支付订单数"
+        ],
+        "ordered": false,
+        "sql": "SELECT COUNT(DISTINCT o.order_id) AS orders_paid FROM order_items i JOIN orders o USING(order_id) JOIN users u USING(user_id) JOIN products p USING(product_id) WHERE p.category='美妆' AND u.region='西部' AND u.is_test=0 AND o.status='paid' AND strftime('%Y-%m',o.order_date)='2024-11'"
+      }
+    ]
+  },
+  {
+    "id": "H04",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "月份",
+          "销量"
+        ],
+        "ordered": true,
+        "sql": "SELECT strftime('%Y-%m',o.order_date) AS month, SUM(i.quantity) AS sold FROM order_items i JOIN orders o ON i.order_id=o.order_id WHERE o.order_date>='2025-04-01' AND o.order_date<'2025-07-01' AND o.status='paid' AND o.user_id IN (SELECT user_id FROM users WHERE channel='推荐' AND is_test=0) AND i.product_id IN (SELECT product_id FROM products WHERE category='数码') GROUP BY 1 ORDER BY 1"
+      }
+    ]
+  },
+  {
+    "id": "H05",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "平均配送天数"
+        ],
+        "ordered": false,
+        "sql": "SELECT ROUND(1.0*SUM(o.delivery_days)/COUNT(*),2) AS days FROM users a JOIN orders o ON o.user_id=a.user_id WHERE a.region='华北' AND a.is_test=0 AND o.status='paid' AND o.order_date LIKE '2025-09-%' AND o.order_id IN (SELECT i.order_id FROM order_items i JOIN products p ON i.product_id=p.product_id WHERE p.category='数码')"
+      }
+    ]
+  },
+  {
+    "id": "H06",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "渠道",
+          "退款金额"
+        ],
+        "ordered": false,
+        "sql": "SELECT a.channel, ROUND(SUM(b.amount),2) AS returned FROM refunds b INNER JOIN orders o USING(order_id) INNER JOIN users a USING(user_id) WHERE b.refund_date>='2024-12-01' AND b.refund_date<'2025-01-01' AND a.is_test=0 AND a.region='华南' AND o.status='paid' GROUP BY a.channel"
+      }
+    ]
+  },
+  {
+    "id": "H07",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "支付订单数"
+        ],
+        "ordered": false,
+        "sql": "SELECT COUNT(order_id) AS orders_paid FROM orders WHERE order_date LIKE '2025-02-%' AND status='paid' AND paid_amount>300.0 AND user_id IN (SELECT user_id FROM users WHERE region='华北' AND channel='社交' AND is_test=0)"
+      }
+    ]
+  },
+  {
+    "id": "H08",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "区域",
+          "新增用户数"
+        ],
+        "ordered": false,
+        "sql": "SELECT region, COUNT(user_id) AS registrations FROM users WHERE signup_date='2024-02-29' AND is_test=0 GROUP BY region"
+      }
+    ]
+  },
+  {
+    "id": "H09",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "渠道",
+          "有效客单价"
+        ],
+        "ordered": false,
+        "sql": "SELECT a.channel, ROUND(SUM(o.paid_amount)/COUNT(o.order_id), 2) AS revenue_per_order FROM users a JOIN orders o USING(user_id) WHERE a.is_test=0 AND a.region='西部' AND o.status='paid' AND o.order_date>='2025-07-01' AND o.order_date<'2025-10-01' AND NOT EXISTS(SELECT 1 FROM refunds f WHERE f.order_id=o.order_id AND f.amount>=o.paid_amount) GROUP BY a.channel"
+      }
+    ]
+  },
+  {
+    "id": "H10",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "平均解决时长"
+        ],
+        "ordered": false,
+        "sql": "SELECT ROUND(SUM(t.resolution_hours) / COUNT(t.ticket_id),2) AS hours FROM support_tickets t JOIN orders o USING(order_id) JOIN users u USING(user_id) WHERE t.created_at>='2025-01-01' AND t.created_at<'2025-04-01' AND t.category='物流催单' AND u.is_test=0 AND o.status='paid' AND u.region='华东'"
+      }
+    ]
+  },
+  {
+    "id": "H11",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "月份",
+          "净GMV"
+        ],
+        "ordered": true,
+        "sql": "SELECT strftime('%Y-%m',o.order_date) AS month, ROUND(SUM(o.paid_amount) - IFNULL(SUM(r.amount),0),2) AS net FROM orders o LEFT JOIN refunds r USING(order_id) WHERE o.user_id IN (SELECT user_id FROM users WHERE region='华南' AND channel='推荐' AND is_test=0) AND o.status='paid' AND o.order_date>='2024-10-01' AND o.order_date<'2025-01-01' GROUP BY 1 ORDER BY 1"
+      }
+    ]
+  },
+  {
+    "id": "H12",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "区域",
+          "有效订单数"
+        ],
+        "ordered": false,
+        "sql": "SELECT a.region, COUNT(*) AS n FROM orders b JOIN users a ON a.user_id=b.user_id WHERE a.is_test=0 AND a.channel='广告' AND b.status='paid' AND b.order_date LIKE '2025-06-%' AND b.order_id NOT IN (SELECT r.order_id FROM refunds r JOIN orders o ON o.order_id=r.order_id WHERE r.amount>=o.paid_amount) GROUP BY a.region"
+      }
+    ]
+  },
+  {
+    "id": "H13",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "月份",
+          "退款率"
+        ],
+        "ordered": true,
+        "sql": "SELECT strftime('%Y-%m',b.order_date) AS month, ROUND(100.0*AVG(CASE WHEN b.order_id IN (SELECT order_id FROM refunds) THEN 1 ELSE 0 END),2) AS pct FROM users a JOIN orders b ON a.user_id=b.user_id WHERE a.is_test=0 AND a.region='西部' AND b.status='paid' AND b.order_date>='2025-04-01' AND b.order_date<'2025-07-01' GROUP BY 1 ORDER BY 1"
+      }
+    ]
+  },
+  {
+    "id": "H14",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "整单实付GMV"
+        ],
+        "ordered": false,
+        "sql": "WITH summary AS (SELECT u.channel AS source, COUNT(DISTINCT u.user_id) AS buyers, SUM(o.paid_amount) AS revenue FROM users u JOIN orders o ON o.user_id=u.user_id WHERE u.region='华北' AND u.is_test=0 AND o.status='paid' AND o.order_date>='2025-10-01' AND o.order_date<'2026-01-01' GROUP BY u.channel) SELECT ROUND(revenue,2) AS paid FROM summary ORDER BY buyers DESC, source ASC LIMIT 1 OFFSET 1"
+      }
+    ]
+  },
+  {
+    "id": "H15",
+    "gold": [
+      {
+        "part": 0,
+        "columns": [
+          "渠道",
+          "次月留存率"
+        ],
+        "ordered": false,
+        "sql": "SELECT u.channel, ROUND(100.0 * AVG(CASE WHEN u.user_id IN (SELECT o.user_id FROM orders o WHERE o.status='paid' AND o.order_date LIKE '2025-05-%') THEN 1 ELSE 0 END), 2) AS pct FROM users u WHERE u.signup_date LIKE '2025-04-%' AND u.is_test=0 AND u.region='华南' GROUP BY u.channel"
+      }
+    ]
+  }
+]
